@@ -1,0 +1,97 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-brand-charcoal: #171717;
+  --color-brand-orange: #e97824;
+  --color-brand-orange-hover: #d46515;
+  --color-brand-cream: #f8f3ea;
+  --color-brand-gold: #c6a267;
+  --font-sans: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-cormorant), Georgia, "Times New Roman", serif;
+}
+
+:root {
+  --surface-canvas: #f8f3ea;
+  --surface-card: #ffffff;
+  --surface-subtle: #efe7d9;
+  --surface-elevated: #fffdf9;
+  --ink-primary: #171717;
+  --ink-secondary: #4e473f;
+  --ink-muted: #756b60;
+  --border-subtle: rgba(23, 23, 23, 0.1);
+  --border-gold: rgba(198, 162, 103, 0.35);
+  --tg-viewport-height: 100dvh;
+  --tg-safe-area-top: 0px;
+  --tg-safe-area-bottom: 0px;
+  --tg-safe-area-left: 0px;
+  --tg-safe-area-right: 0px;
+  --tg-content-safe-top: 0px;
+  --tg-content-safe-bottom: 0px;
+}
+
+.dark {
+  --surface-canvas: #171717;
+  --surface-card: #201f1e;
+  --surface-subtle: #282522;
+  --surface-elevated: #242220;
+  --ink-primary: #f8f3ea;
+  --ink-secondary: #d4cbc0;
+  --ink-muted: #9e9589;
+  --border-subtle: rgba(248, 243, 234, 0.1);
+  --border-gold: rgba(198, 162, 103, 0.32);
+}
+
+html,
+body {
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+  overflow-x: clip;
+  max-width: 100vw;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  min-height: var(--tg-viewport-height, 100dvh);
+  padding-left: env(safe-area-inset-left, var(--tg-safe-area-left, 0px));
+  padding-right: env(safe-area-inset-right, var(--tg-safe-area-right, 0px));
+}
+
+.safe-top {
+  padding-top: max(env(safe-area-inset-top, 0px), var(--tg-safe-area-top, 0px), var(--tg-content-safe-top, 0px));
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), var(--tg-safe-area-bottom, 0px), var(--tg-content-safe-bottom, 0px));
+}
+
+/* Clean utility scrollbar hiding for horizontal category rails */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Tasteful subtle focus rings for keyboard accessibility */
+:focus-visible {
+  outline: 2px solid #e97824;
+  outline-offset: 2px;
+}
+
+/* Smooth theme transition without flashing layout */
+.theme-surface {
+  background-color: var(--surface-canvas);
+  color: var(--ink-primary);
+}
+.theme-card {
+  background-color: var(--surface-card);
+  border-color: var(--border-subtle);
+}
+.theme-subtle {
+  background-color: var(--surface-subtle);
+}

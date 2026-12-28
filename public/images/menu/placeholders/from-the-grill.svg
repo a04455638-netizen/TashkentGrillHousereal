@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="800" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#241914"/>
+      <stop offset="1" stop-color="#141210"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="48%">
+      <stop offset="0" stop-color="#E97824" stop-opacity="0.3"/>
+      <stop offset="1" stop-color="#E97824" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <rect width="800" height="600" fill="url(#glow)"/>
+  <rect x="28" y="28" width="744" height="544" rx="28" stroke="#C6A267" stroke-opacity="0.22" stroke-width="1.5"/>
+  <g transform="translate(400 268)">
+    <circle r="92" stroke="#C6A267" stroke-opacity="0.32" stroke-width="1.5"/>
+    <circle r="76" stroke="#E97824" stroke-opacity="0.3" stroke-width="1" stroke-dasharray="4 6"/>
+    <path d="M0 -38 C20 -12 30 2 30 16 C30 32 16 42 0 42 C-16 42 -30 32 -30 16 C-30 2 -14 -10 -10 -22 C-2 -14 0 -24 0 -38 Z" stroke="#E97824" stroke-width="2.4" stroke-linejoin="round"/>
+    <path d="M0 0 C8 10 12 16 12 22 C12 29 7 34 0 34 C-7 34 -12 29 -12 22 C-12 16 -6 8 0 0 Z" fill="#C6A267" fill-opacity="0.38"/>
+  </g>
+  <text x="400" y="422" text-anchor="middle" fill="#F8F3EA" fill-opacity="0.9" font-family="Georgia, serif" font-size="28" letter-spacing="4">FROM THE GRILL</text>
+  <text x="400" y="458" text-anchor="middle" fill="#C6A267" fill-opacity="0.72" font-family="system-ui, sans-serif" font-size="13" letter-spacing="3">TASHKENT GRILL HOUSE</text>
+</svg>

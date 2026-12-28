@@ -1,0 +1,133 @@
+import { NextResponse } from "next/server";
+import { requireAdminApi } from "@/lib/admin/auth";
+import { PERMISSIONS } from "@/lib/admin/roles";
+import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { sendCustomerNotification } from "@/lib/telegram/notifications";
+
+export async function GET() {
+  const auth = await requireAdminApi(PERMISSIONS.orders);
+  if (!auth.ok) return auth.response;
+
+  const admin = createAdminSupabaseClient();
+  let query = admin
+    .from("orders")
+    .select("*, order_items(*), order_status_history(*)")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  // Kitchen staff strictly sees ONLY approved paid orders
+  if (auth.session.role === "kitchen") {
+    query = query.eq("payment_status", "APPROVED");
+  }
+
+  const { data, error } = await query;
+  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+  return NextResponse.json({ ok: true, orders: data || [] });
+}
+
+export async function PATCH(request) {
+  const auth = await requireAdminApi(PERMISSIONS.orders);
+  if (!auth.ok) return auth.response;
+
+  const body = await request.json();
+  const orderId = String(body?.orderId || "").trim();
+  const nextStatus = body?.status ? String(body.status).trim() : null;
+  const estMinutes =
+    body?.estimated_prep_minutes !== undefined && body?.estimated_prep_minutes !== null
+      ? Number(body.estimated_prep_minutes)
+      : undefined;
+
+  if (!orderId) return NextResponse.json({ ok: false, error: "orderId required." }, { status: 400 });
+
+  const admin = createAdminSupabaseClient();
+  const { data: order, error: fetchErr } = await admin
+    .from("orders")
+    .select("*")
+    .eq("id", orderId)
+    .single();
+
+  if (fetchErr || !order) {
+    return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
+  }
+
+  const kitchenStages = ["accepted", "preparing", "ready", "out_for_delivery", "completed"];
+  if (nextStatus && kitchenStages.includes(nextStatus) && order.payment_status !== "APPROVED") {
+    return NextResponse.json(
+      { ok: false, error: "Only approved paid orders can enter kitchen fulfillment." },
+      { status: 400 }
+    );
+  }
+
+  if (auth.session.role === "kitchen" && nextStatus) {
+    const allowed =
+      (order.status === "accepted" && nextStatus === "preparing") ||
+      (order.status === "preparing" && nextStatus === "ready") ||
+      (order.status === "ready" && order.fulfillment_type === "pickup" && nextStatus === "completed") ||
+      (order.status === "ready" && order.fulfillment_type === "delivery" && nextStatus === "out_for_delivery") ||
+      (order.status === "out_for_delivery" && order.fulfillment_type === "delivery" && nextStatus === "completed");
+    if (!allowed) {
+      return NextResponse.json(
+        { ok: false, error: `Kitchen role cannot transition ${order.status} -> ${nextStatus}.` },
+        { status: 403 }
+      );
+    }
+  }
+
+  const patch = {};
+  if (nextStatus) patch.status = nextStatus;
+  if (estMinutes !== undefined && Number.isFinite(estMinutes) && estMinutes >= 5 && estMinutes <= 240) {
+    patch.estimated_prep_minutes = Math.round(estMinutes);
+  }
+
+  let { data: updated, error: updErr } = await admin
+    .from("orders")
+    .update(patch)
+    .eq("id", orderId)
+    .select("*")
+    .single();
+
+  let warning = null;
+  if (
+    updErr &&
+    patch.estimated_prep_minutes !== undefined &&
+    /estimated_prep_minutes/i.test(updErr.message || "")
+  ) {
+    // Gracefully fall back if optional Phase 6 migration 0003 has not been executed yet
+    delete patch.estimated_prep_minutes;
+    warning = "Status saved, but Estimated Prep Time requires running migration 202612280003_phase6_admin_enhancements.sql.";
+    if (Object.keys(patch).length > 0) {
+      const retry = await admin.from("orders").update(patch).eq("id", orderId).select("*").single();
+      updated = retry.data;
+      updErr = retry.error;
+    } else {
+      updated = order;
+      updErr = null;
+    }
+  }
+
+  if (updErr) {
+    return NextResponse.json({ ok: false, error: updErr.message }, { status: 400 });
+  }
+
+  if (nextStatus && nextStatus !== order.status) {
+    await admin.from("order_status_history").insert({
+      order_id: orderId,
+      previous_status: order.status,
+      next_status: nextStatus,
+      changed_by: auth.session.user.email || auth.session.role,
+      actor_type: "admin_web",
+      note: `Status updated via Admin Panel (${auth.session.role}).`,
+    });
+
+    // Notify customer automatically (in-app + Telegram Bot 1 when linked)
+    await sendCustomerNotification({
+      orderId: updated.id,
+      orderNumber: updated.order_number,
+      customerId: updated.customer_id,
+      eventType: nextStatus,
+      params: { fulfillmentType: updated.fulfillment_type },
+    });
+  }
+
+  return NextResponse.json({ ok: true, order: updated, warning });
+}

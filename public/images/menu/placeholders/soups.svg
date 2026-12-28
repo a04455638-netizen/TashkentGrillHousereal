@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="800" y2="600" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#221C16"/>
+      <stop offset="1" stop-color="#141312"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="46%" r="48%">
+      <stop offset="0" stop-color="#E97824" stop-opacity="0.24"/>
+      <stop offset="1" stop-color="#E97824" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="800" height="600" fill="url(#bg)"/>
+  <rect width="800" height="600" fill="url(#glow)"/>
+  <rect x="28" y="28" width="744" height="544" rx="28" stroke="#C6A267" stroke-opacity="0.22" stroke-width="1.5"/>
+  <g transform="translate(400 268)">
+    <circle r="92" stroke="#C6A267" stroke-opacity="0.32" stroke-width="1.5"/>
+    <circle r="76" stroke="#E97824" stroke-opacity="0.28" stroke-width="1" stroke-dasharray="4 6"/>
+    <path d="M-42 2 H42 C42 28 24 40 0 40 C-24 40 -42 28 -42 2 Z" stroke="#F8F3EA" stroke-opacity="0.85" stroke-width="2.2" stroke-linejoin="round"/>
+    <path d="M-18 -14 Q-12 -24 -18 -34" stroke="#E97824" stroke-width="2" stroke-linecap="round"/>
+    <path d="M0 -18 Q6 -28 0 -38" stroke="#C6A267" stroke-width="2" stroke-linecap="round"/>
+    <path d="M18 -14 Q24 -24 18 -34" stroke="#E97824" stroke-width="2" stroke-linecap="round"/>
+  </g>
+  <text x="400" y="422" text-anchor="middle" fill="#F8F3EA" fill-opacity="0.9" font-family="Georgia, serif" font-size="28" letter-spacing="4">SOUPS</text>
+  <text x="400" y="458" text-anchor="middle" fill="#C6A267" fill-opacity="0.72" font-family="system-ui, sans-serif" font-size="13" letter-spacing="3">TASHKENT GRILL HOUSE</text>
+</svg>

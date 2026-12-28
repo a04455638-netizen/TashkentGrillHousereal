@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+/.pnp
+.pnp.js
+
+# Next.js & Vercel build output
+/.next/
+/out/
+/build/
+/.vercel/
+
+# Environment variables & secrets (NEVER commit!)
+.env
+.env.local
+.env.*
+!.env.example
+
+# Debug & logs
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+*.log
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local private/temp files
+*.pem
+*.key
+/coverage/
