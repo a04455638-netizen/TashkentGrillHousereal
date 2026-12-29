@@ -36,6 +36,7 @@ import {
   validateReceiptFileClient,
 } from "@/lib/payments";
 import { RESTAURANT_INFO } from "@/data/restaurant";
+import { getFreshTelegramInitData } from "@/lib/telegram";
 
 const STATUS_BADGE_STYLES = {
   AWAITING_PAYMENT:
@@ -89,7 +90,7 @@ export function PaymentClient({ orderId }) {
         body: JSON.stringify({
           orderNumber: orderId,
           orderAccessToken: accessToken,
-          telegramInitData: initData || "",
+          telegramInitData: getFreshTelegramInitData(initData),
         }),
       });
       const json = await res.json().catch(() => null);
@@ -247,7 +248,7 @@ export function PaymentClient({ orderId }) {
       formData.append("orderId", dbOrder.order_number);
       formData.append("paymentId", dbOrder.payment_id || "");
       formData.append("orderAccessToken", accessToken);
-      formData.append("telegramInitData", initData || "");
+      formData.append("telegramInitData", getFreshTelegramInitData(initData));
       formData.append("receipt", selectedFile);
 
       const res = await fetch("/api/payments/receipt", {
@@ -290,7 +291,7 @@ export function PaymentClient({ orderId }) {
         body: JSON.stringify({
           existingOrderNumber: dbOrder.order_number,
           orderAccessToken: accessToken,
-          telegramInitData: initData || "",
+          telegramInitData: getFreshTelegramInitData(initData),
         }),
       });
       const json = await res.json().catch(() => ({ ok: false, error: "Invalid server response." }));

@@ -99,6 +99,32 @@ export const useOrdersStore = create(
         }));
       },
 
+      /**
+       * Store a reference to a REAL Supabase-persisted order (and its opaque
+       * `orderAccessToken`) so the Payment screen can authenticate via
+       * `POST /api/orders/status` and upload receipts. NEVER generates fake IDs.
+       */
+      saveOrderReference: (orderData) => {
+        if (!orderData?.id || !orderData?.dbOrderId) {
+          throw new Error("saveOrderReference requires a real database order ID and order number.");
+        }
+        const now = new Date().toISOString();
+        const record = {
+          ...orderData,
+          isDemo: false,
+          submitted: true,
+          updatedAt: now,
+          createdAt: orderData.createdAt || now,
+        };
+        set((state) => ({
+          orders: [
+            record,
+            ...state.orders.filter((existing) => existing.id !== record.id),
+          ].slice(0, 20),
+        }));
+        return record;
+      },
+
       createDemoOrder: (payload) => {
         const id = generateDemoOrderId();
         const paymentId = generatePaymentId();

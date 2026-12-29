@@ -12,6 +12,14 @@ export function getTelegramWebApp() {
   }
 }
 
+export function getFreshTelegramInitData(contextInitData = "") {
+  if (contextInitData && typeof contextInitData === "string" && contextInitData.length > 0) {
+    return contextInitData;
+  }
+  const tg = getTelegramWebApp();
+  return tg?.initData || "";
+}
+
 export function isTelegramEnvironment() {
   const tg = getTelegramWebApp();
   if (!tg) return false;

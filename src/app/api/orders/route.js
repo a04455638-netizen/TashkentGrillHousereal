@@ -139,7 +139,7 @@ export async function POST(request) {
     // Link verified Telegram customer record when present
     let verifiedCustomerId = null;
     if (telegramUser?.id) {
-      const { data: cust } = await admin
+      const { data: cust, error: custErr } = await admin
         .from("customers")
         .upsert(
           {
@@ -152,10 +152,21 @@ export async function POST(request) {
         )
         .select("id")
         .maybeSingle();
+
+      if (custErr) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error: "Could not link customer profile in database. Your bag is saved — please try again.",
+          },
+          { status: 500 }
+        );
+      }
       verifiedCustomerId = cust?.id || null;
     }
 
-    const { data, error } = await admin.rpc("create_order_atomic", {
+    // Create order + order_items + payment + audit logs atomically with `is_test` set AT INSERT TIME
+    const { data, error } = await admin.rpc("create_order_with_mode_atomic", {
       p_idempotency_key: idempotencyKey,
       p_customer_id: verifiedCustomerId,
       p_fulfillment_type: "pickup",
@@ -165,31 +176,28 @@ export async function POST(request) {
       p_requested_time: requestedTime,
       p_notes: isTestOrder ? `[TEST ORDER] ${notes || ""}`.trim().slice(0, 300) : notes,
       p_items: sanitizedItems,
+      p_is_test: isTestOrder,
     });
 
     if (error || !data?.order_id || !data?.order_number) {
+      const missingRpcOrExt = error?.code === "42883" || error?.code === "PGRST202";
       return NextResponse.json(
         {
           ok: false,
-          error: error?.message || "Failed to save order to database. Your bag is preserved.",
+          error: missingRpcOrExt
+            ? "Database order function needs migration 0006 applied. Your bag is preserved."
+            : error?.message || "Failed to save order to database. Your bag is preserved.",
         },
-        { status: 400 }
+        { status: missingRpcOrExt ? 500 : 400 }
       );
     }
 
-    // If created under authorized Test Mode, tag order & linked payment atomically (AFTER UPDATE trigger syncs payments.is_test)
-    if (isTestOrder) {
-      const { error: tagErr } = await admin
-        .from("orders")
-        .update({ is_test: true })
-        .eq("id", data.order_id);
-
-      if (tagErr) {
-        return NextResponse.json(
-          { ok: false, error: "Could not mark test order isolation flag safely." },
-          { status: 500 }
-        );
-      }
+    // Defense-in-depth: confirm database row isolation flag matches server-determined mode
+    if (Boolean(data.is_test) !== isTestOrder) {
+      return NextResponse.json(
+        { ok: false, error: "Order isolation check failed. Please retry." },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({

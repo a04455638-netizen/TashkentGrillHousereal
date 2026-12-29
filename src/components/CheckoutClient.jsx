@@ -29,14 +29,15 @@ import {
   isValidUSPhone,
 } from "@/lib/format";
 import { RESTAURANT_INFO } from "@/data/restaurant";
+import { getFreshTelegramInitData } from "@/lib/telegram";
 
 export function CheckoutClient() {
   const router = useRouter();
   const hydrated = useHasHydrated();
   const items = useCartStore((state) => state.items);
   const clearCart = useCartStore((state) => state.clearCart);
-  const createDemoOrder = useOrdersStore((state) => state.createDemoOrder);
-  const { user: tgUser, initData, haptic } = useTelegram();
+  const saveOrderReference = useOrdersStore((state) => state.saveOrderReference);
+  const { user: tgUser, initData, isReady: tgReady, haptic } = useTelegram();
   const { showToast } = useToast();
   const idempotencyRef = useRef(
     `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -62,10 +63,11 @@ export function CheckoutClient() {
   });
 
   useEffect(() => {
+    const liveInitData = getFreshTelegramInitData(initData);
     fetch("/api/payments/mode", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ telegramInitData: initData || "" }),
+      body: JSON.stringify({ telegramInitData: liveInitData }),
     })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
@@ -81,7 +83,7 @@ export function CheckoutClient() {
         }
       })
       .catch(() => setPayMode((p) => ({ ...p, loaded: true })));
-  }, [initData]);
+  }, [initData, tgReady]);
 
   if (!hydrated) {
     return (
@@ -165,7 +167,7 @@ export function CheckoutClient() {
           },
           requestedTime: requestedLabel,
           notes,
-          telegramInitData: initData || "",
+          telegramInitData: getFreshTelegramInitData(initData),
           items: items.map((i) => ({
             id: i.id,
             quantity: i.quantity,
@@ -185,15 +187,13 @@ export function CheckoutClient() {
 
       const dbOrder = json.data;
 
-      // Cache real Supabase order metadata locally so the Payment screen can authenticate via orderAccessToken
-      createDemoOrder({
+      // Cache real Supabase order reference locally so Payment screen can authenticate via orderAccessToken
+      saveOrderReference({
         id: dbOrder.order_number,
         dbOrderId: dbOrder.order_id,
         paymentId: dbOrder.payment_id,
         orderAccessToken: dbOrder.order_access_token,
-        isDemo: false,
         isTest: Boolean(dbOrder.is_test),
-        submitted: true,
         fulfillmentType: "pickup",
         itemCount: items.reduce((s, i) => s + i.quantity, 0),
         subtotalCents: dbOrder.total_cents,
@@ -247,7 +247,7 @@ export function CheckoutClient() {
           contact: { fullName: fullName.trim(), phone: formatUSPhone(phone) },
           requestedTime: requestedLabel,
           notes,
-          telegramInitData: initData || "",
+          telegramInitData: getFreshTelegramInitData(initData),
           items: items.map((i) => ({
             id: i.id,
             quantity: i.quantity,
@@ -264,13 +264,11 @@ export function CheckoutClient() {
         return;
       }
 
-      createDemoOrder({
+      saveOrderReference({
         id: data.orderNumber,
         dbOrderId: data.orderId,
         orderAccessToken: data.orderAccessToken,
-        isDemo: false,
         isTest: true,
-        submitted: true,
         fulfillmentType: "pickup",
         itemCount: items.reduce((s, i) => s + i.quantity, 0),
         subtotalCents: data.amountCents,

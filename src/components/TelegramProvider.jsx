@@ -41,76 +41,106 @@ export function TelegramProvider({ children }) {
     initDataPresent: false,
   });
 
-  // Safe client-only Telegram WebApp initialization
+  // Safe client-only Telegram WebApp initialization (with retry if script loads after hydration)
   useEffect(() => {
-    const tg = getTelegramWebApp();
-    if (!tg) {
-      setState((prev) => ({ ...prev, isReady: true }));
-      return;
-    }
+    let cancelled = false;
+    let pollTimer = null;
+    let handleViewport = null;
+    let boundTg = null;
 
-    const inTelegram = isTelegramEnvironment();
-    try {
-      tg.ready();
-      if (inTelegram && typeof tg.expand === "function") {
-        tg.expand();
+    const initTelegram = (tg) => {
+      if (cancelled) return;
+      boundTg = tg;
+      const inTelegram = isTelegramEnvironment();
+      try {
+        tg.ready();
+        if (inTelegram && typeof tg.expand === "function") {
+          tg.expand();
+        }
+        syncTelegramViewportVars(tg);
+      } catch {
+        // Never break normal browser rendering
       }
-      syncTelegramViewportVars(tg);
-    } catch {
-      // Never break normal browser rendering
-    }
 
-    const handleViewport = () => syncTelegramViewportVars(tg);
-    try {
-      tg.onEvent?.("viewportChanged", handleViewport);
-      tg.onEvent?.("safeAreaChanged", handleViewport);
-      tg.onEvent?.("contentSafeAreaChanged", handleViewport);
-    } catch {
-      // Ignore if event API unsupported
-    }
+      handleViewport = () => syncTelegramViewportVars(tg);
+      try {
+        tg.onEvent?.("viewportChanged", handleViewport);
+        tg.onEvent?.("safeAreaChanged", handleViewport);
+        tg.onEvent?.("contentSafeAreaChanged", handleViewport);
+      } catch {
+        // Ignore if event API unsupported
+      }
 
-    const rawInitData = tg.initData || "";
-    setState({
-      isTelegram: inTelegram,
-      isReady: true,
-      user: inTelegram ? getTelegramUser() : null,
-      customer: null,
-      verified: false,
-      initData: rawInitData,
-      platform: tg.platform || null,
-      colorScheme: tg.colorScheme || null,
-      initDataPresent: Boolean(rawInitData.length > 0),
-    });
+      const rawInitData = tg.initData || "";
+      setState({
+        isTelegram: inTelegram,
+        isReady: true,
+        user: inTelegram ? getTelegramUser() : null,
+        customer: null,
+        verified: false,
+        initData: rawInitData,
+        platform: tg.platform || null,
+        colorScheme: tg.colorScheme || null,
+        initDataPresent: Boolean(rawInitData.length > 0),
+      });
 
-    // Silently validate HMAC-SHA256 initData on server & sync Supabase customer
-    if (inTelegram && rawInitData.length > 0) {
-      fetch("/api/telegram/validate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ initData: rawInitData }),
-      })
-        .then((r) => (r.ok ? r.json() : null))
-        .then((data) => {
-          if (data?.ok && data?.verified) {
-            setState((prev) => ({
-              ...prev,
-              verified: true,
-              customer: data.customer || null,
-            }));
-          }
+      // Silently validate HMAC-SHA256 initData on server & sync Supabase customer
+      if (inTelegram && rawInitData.length > 0) {
+        fetch("/api/telegram/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ initData: rawInitData }),
         })
-        .catch(() => {
-          // Non-fatal fallback
-        });
+          .then((r) => (r.ok ? r.json() : null))
+          .then((data) => {
+            if (!cancelled && data?.ok && data?.verified) {
+              setState((prev) => ({
+                ...prev,
+                verified: true,
+                customer: data.customer || null,
+              }));
+            }
+          })
+          .catch(() => {
+            // Non-fatal fallback
+          });
+      }
+    };
+
+    const existingTg = getTelegramWebApp();
+    if (existingTg) {
+      initTelegram(existingTg);
+    } else {
+      let attempts = 0;
+      const maxAttempts = 20; // up to ~3s for slow WebViews
+      pollTimer = window.setInterval(() => {
+        attempts += 1;
+        const lateTg = getTelegramWebApp();
+        if (lateTg) {
+          window.clearInterval(pollTimer);
+          pollTimer = null;
+          initTelegram(lateTg);
+        } else if (attempts >= maxAttempts) {
+          window.clearInterval(pollTimer);
+          pollTimer = null;
+          if (!cancelled) {
+            setState((prev) => ({ ...prev, isReady: true }));
+          }
+        }
+      }, 150);
     }
 
     return () => {
-      try {
-        tg.offEvent?.("viewportChanged", handleViewport);
-        tg.offEvent?.("safeAreaChanged", handleViewport);
-        tg.offEvent?.("contentSafeAreaChanged", handleViewport);
-      } catch {
-        // Safe cleanup
+      cancelled = true;
+      if (pollTimer) window.clearInterval(pollTimer);
+      if (boundTg && handleViewport) {
+        try {
+          boundTg.offEvent?.("viewportChanged", handleViewport);
+          boundTg.offEvent?.("safeAreaChanged", handleViewport);
+          boundTg.offEvent?.("contentSafeAreaChanged", handleViewport);
+        } catch {
+          // Safe cleanup
+        }
       }
     };
   }, []);

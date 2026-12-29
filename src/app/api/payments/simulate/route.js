@@ -69,33 +69,37 @@ export async function POST(request) {
     // Reuse existing test order (verify ownership before attaching a new test receipt)
     const existingOrderNumber = String(body?.existingOrderNumber || "").trim();
     if (existingOrderNumber) {
-      const { data: existing } = await admin
+      const { data: existing, error: existErr } = await admin
         .from("orders")
         .select("id, order_number, customer_id, order_access_token_hash, contact_name, contact_phone, total_cents, is_test, order_items(product_name_snapshot, quantity)")
         .eq("order_number", existingOrderNumber)
         .maybeSingle();
-      if (existing && existing.is_test) {
-        let ownerOk = Boolean(adminSession?.admin?.is_active);
-        if (!ownerOk && orderAccessToken && existing.order_access_token_hash) {
-          const hash = crypto.createHash("sha256").update(orderAccessToken).digest("hex");
-          const a = Buffer.from(hash, "utf8");
-          const b = Buffer.from(existing.order_access_token_hash, "utf8");
-          if (a.length === b.length && crypto.timingSafeEqual(a, b)) ownerOk = true;
-        }
-        if (!ownerOk && telegramUser?.id && existing.customer_id) {
-          const { data: cust } = await admin
-            .from("customers")
-            .select("id")
-            .eq("id", existing.customer_id)
-            .eq("telegram_user_id", telegramUser.id)
-            .maybeSingle();
-          if (cust) ownerOk = true;
-        }
-        if (!ownerOk) {
-          return NextResponse.json({ ok: false, error: "Unauthorized to reuse this test order." }, { status: 403 });
-        }
-        orderRow = existing;
+      if (existErr || !existing) {
+        return NextResponse.json({ ok: false, error: "Test order not found in database." }, { status: 404 });
       }
+      if (!existing.is_test) {
+        return NextResponse.json({ ok: false, error: "Cannot simulate payment on a real order." }, { status: 400 });
+      }
+      let ownerOk = Boolean(adminSession?.admin?.is_active);
+      if (!ownerOk && orderAccessToken && existing.order_access_token_hash) {
+        const hash = crypto.createHash("sha256").update(orderAccessToken).digest("hex");
+        const a = Buffer.from(hash, "utf8");
+        const b = Buffer.from(existing.order_access_token_hash, "utf8");
+        if (a.length === b.length && crypto.timingSafeEqual(a, b)) ownerOk = true;
+      }
+      if (!ownerOk && telegramUser?.id && existing.customer_id) {
+        const { data: cust } = await admin
+          .from("customers")
+          .select("id")
+          .eq("id", existing.customer_id)
+          .eq("telegram_user_id", telegramUser.id)
+          .maybeSingle();
+        if (cust) ownerOk = true;
+      }
+      if (!ownerOk) {
+        return NextResponse.json({ ok: false, error: "Unauthorized to reuse this test order." }, { status: 403 });
+      }
+      orderRow = existing;
     }
 
     // Create a brand new isolated TEST pickup order
@@ -125,7 +129,7 @@ export async function POST(request) {
       // Link verified Telegram customer if present
       let customerId = null;
       if (telegramUser?.id) {
-        const { data: cust } = await admin
+        const { data: cust, error: custErr } = await admin
           .from("customers")
           .upsert(
             {
@@ -138,6 +142,12 @@ export async function POST(request) {
           )
           .select("id")
           .maybeSingle();
+        if (custErr) {
+          return NextResponse.json(
+            { ok: false, error: "Could not link customer profile in database." },
+            { status: 500 }
+          );
+        }
         customerId = cust?.id || null;
       }
 
@@ -145,7 +155,8 @@ export async function POST(request) {
         ? `test-${String(body.idempotencyKey).slice(0, 100)}`
         : `test-${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
 
-      const { data: created, error: createErr } = await admin.rpc("create_order_atomic", {
+      // Atomically create order + payment with `is_test = true` from creation
+      const { data: created, error: createErr } = await admin.rpc("create_order_with_mode_atomic", {
         p_idempotency_key: idempotencyKey,
         p_customer_id: customerId,
         p_fulfillment_type: "pickup",
@@ -155,28 +166,36 @@ export async function POST(request) {
         p_requested_time: body?.requestedTime ? String(body.requestedTime).trim() : "ASAP Pickup",
         p_notes: `[TEST ORDER] ${String(body?.notes || "").trim()}`.slice(0, 300),
         p_items: sanitizedItems,
+        p_is_test: true,
       });
 
       if (createErr || !created?.order_id) {
+        const missingRpcOrExt = createErr?.code === "42883" || createErr?.code === "PGRST202";
         return NextResponse.json(
-          { ok: false, error: createErr?.message || "Could not create test order." },
-          { status: 400 }
+          {
+            ok: false,
+            error: missingRpcOrExt
+              ? "Database order function needs migration 0006 applied."
+              : createErr?.message || "Could not create test order.",
+          },
+          { status: missingRpcOrExt ? 500 : 400 }
         );
       }
 
       orderAccessToken = created.order_access_token || "";
 
-      // Explicitly flag order & payment as isolated TEST records
-      await Promise.all([
-        admin.from("orders").update({ is_test: true }).eq("id", created.order_id),
-        admin.from("payments").update({ is_test: true }).eq("order_id", created.order_id),
-      ]);
-
-      const { data: fullOrder } = await admin
+      const { data: fullOrder, error: readErr } = await admin
         .from("orders")
         .select("id, order_number, customer_id, contact_name, contact_phone, total_cents, is_test, order_items(product_name_snapshot, quantity)")
         .eq("id", created.order_id)
         .single();
+
+      if (readErr || !fullOrder || !fullOrder.is_test) {
+        return NextResponse.json(
+          { ok: false, error: "Could not verify isolated test order in database." },
+          { status: 500 }
+        );
+      }
       orderRow = fullOrder;
     }
 
