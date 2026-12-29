@@ -369,7 +369,9 @@ export function AdminOrdersClient({ role }) {
                       </p>
                     </div>
                     <div className="text-right">
-                      <p className="text-base font-bold text-[#E97824]">{formatUSD(order.total_cents)}</p>
+                      {role !== "kitchen" && (
+                        <p className="text-base font-bold text-[#E97824]">{formatUSD(order.total_cents)}</p>
+                      )}
                       <span className="inline-flex items-center gap-1 rounded-full bg-[#171717]/8 px-2.5 py-0.5 text-[10px] font-bold uppercase dark:bg-white/10">
                         <ShieldCheck className="h-3 w-3 text-[#C6A267]" />
                         {st[order.payment_status] || order.payment_status}

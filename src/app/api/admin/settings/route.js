@@ -16,7 +16,7 @@ export async function GET() {
     .order("key", { ascending: true });
 
   let paymentSettings = null;
-  if (auth.session.role === "owner" || auth.session.role === "manager") {
+  if (auth.session.role === "owner") {
     const { data: payRow } = await admin
       .from("payment_settings")
       .select("*")

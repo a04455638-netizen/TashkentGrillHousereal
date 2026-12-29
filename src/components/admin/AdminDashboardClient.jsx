@@ -19,6 +19,7 @@ import {
 import { formatUSD } from "@/lib/format";
 import { formatChicagoDateTime } from "@/lib/admin/timezone";
 import { useAdminLocale } from "@/components/admin/AdminShell";
+import { canAccess } from "@/lib/admin/roles";
 import { useToast } from "@/components/ToastProvider";
 import { useOrderingAvailability } from "@/hooks/useOrderingAvailability";
 
@@ -87,16 +88,35 @@ export function AdminDashboardClient({
   };
 
   const d = t.dashboard;
+  const showFinancials = canAccess(role, "payments") || canAccess(role, "analytics");
+  const showOrdersSummary = canAccess(role, "orders");
+  const showMenuActions = canAccess(role, "menu");
+  const showSystemLink = canAccess(role, "system");
+
   const kpis = [
-    { label: d.todayOrders, value: stats.todayOrders, icon: ClipboardList },
-    { label: d.todayRevenue, value: formatUSD(stats.todayRevenueCents) || "$0.00", icon: TrendingUp },
-    { label: d.weeklyRevenue, value: formatUSD(stats.weekRevenueCents) || "$0.00", icon: TrendingUp },
-    { label: d.monthlyRevenue, value: formatUSD(stats.monthRevenueCents) || "$0.00", icon: TrendingUp },
-    { label: d.pendingPayments, value: stats.pendingPayments, icon: ShieldCheck, highlight: stats.pendingPayments > 0 },
-    { label: d.activeOrders, value: stats.activeOrders, icon: Clock },
-    { label: d.completedOrders, value: stats.completedOrders, icon: CheckCircle2 },
-    { label: d.cancelledOrders, value: stats.cancelledOrders, icon: XCircle },
-    { label: d.totalCustomers, value: stats.totalCustomers, icon: Users },
+    ...(showOrdersSummary
+      ? [{ label: d.todayOrders, value: stats.todayOrders, icon: ClipboardList }]
+      : []),
+    ...(showFinancials
+      ? [
+          { label: d.todayRevenue, value: formatUSD(stats.todayRevenueCents) || "$0.00", icon: TrendingUp },
+          { label: d.weeklyRevenue, value: formatUSD(stats.weekRevenueCents) || "$0.00", icon: TrendingUp },
+          { label: d.monthlyRevenue, value: formatUSD(stats.monthRevenueCents) || "$0.00", icon: TrendingUp },
+          { label: d.pendingPayments, value: stats.pendingPayments, icon: ShieldCheck, highlight: stats.pendingPayments > 0 },
+        ]
+      : []),
+    ...(showOrdersSummary
+      ? [
+          { label: d.activeOrders, value: stats.activeOrders, icon: Clock },
+          { label: d.completedOrders, value: stats.completedOrders, icon: CheckCircle2 },
+        ]
+      : []),
+    ...(showFinancials
+      ? [
+          { label: d.cancelledOrders, value: stats.cancelledOrders, icon: XCircle },
+          { label: d.totalCustomers, value: stats.totalCustomers, icon: Users },
+        ]
+      : []),
     { label: d.availableProducts, value: `${stats.availableProducts} / ${stats.totalProducts}`, icon: UtensilsCrossed },
   ];
 
@@ -141,46 +161,56 @@ export function AdminDashboardClient({
               : t.common.openForOrders}
           </span>
 
-          <Link
-            href="/admin/system"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#171717]/12 bg-white px-3.5 py-1.5 text-xs font-semibold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
-          >
-            <Activity className="h-3.5 w-3.5 text-emerald-500" />
-            <span>{d.systemHealth}</span>
-          </Link>
+          {showSystemLink && (
+            <Link
+              href="/admin/system"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#171717]/12 bg-white px-3.5 py-1.5 text-xs font-semibold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
+            >
+              <Activity className="h-3.5 w-3.5 text-emerald-500" />
+              <span>{d.systemHealth}</span>
+            </Link>
+          )}
         </div>
       </div>
 
       {/* Quick Actions */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-        <Link
-          href="/admin/menu?new=1"
-          className="flex items-center justify-center gap-2 rounded-2xl bg-[#E97824] px-4 py-3.5 text-xs font-bold text-white shadow-md shadow-[#E97824]/25 hover:bg-[#d46515]"
-        >
-          <Plus className="h-4 w-4" />
-          <span>{t.quickActions.addDish}</span>
-        </Link>
-        <Link
-          href="/admin/menu"
-          className="flex items-center justify-center gap-2 rounded-2xl border border-[#171717]/12 bg-white px-4 py-3.5 text-xs font-bold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
-        >
-          <UtensilsCrossed className="h-4 w-4 text-[#C6A267]" />
-          <span>{t.quickActions.manageMenu}</span>
-        </Link>
-        <Link
-          href="/admin/payments"
-          className="flex items-center justify-center gap-2 rounded-2xl border border-[#171717]/12 bg-white px-4 py-3.5 text-xs font-bold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
-        >
-          <ShieldCheck className="h-4 w-4 text-[#E97824]" />
-          <span>{t.quickActions.reviewPayments}</span>
-        </Link>
-        <Link
-          href="/admin/orders"
-          className="flex items-center justify-center gap-2 rounded-2xl border border-[#171717]/12 bg-white px-4 py-3.5 text-xs font-bold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
-        >
-          <ClipboardList className="h-4 w-4 text-[#C6A267]" />
-          <span>{t.quickActions.viewOrders}</span>
-        </Link>
+        {showMenuActions && (
+          <>
+            <Link
+              href="/admin/menu?new=1"
+              className="flex items-center justify-center gap-2 rounded-2xl bg-[#E97824] px-4 py-3.5 text-xs font-bold text-white shadow-md shadow-[#E97824]/25 hover:bg-[#d46515]"
+            >
+              <Plus className="h-4 w-4" />
+              <span>{t.quickActions.addDish}</span>
+            </Link>
+            <Link
+              href="/admin/menu"
+              className="flex items-center justify-center gap-2 rounded-2xl border border-[#171717]/12 bg-white px-4 py-3.5 text-xs font-bold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
+            >
+              <UtensilsCrossed className="h-4 w-4 text-[#C6A267]" />
+              <span>{t.quickActions.manageMenu}</span>
+            </Link>
+          </>
+        )}
+        {showFinancials && (
+          <Link
+            href="/admin/payments"
+            className="flex items-center justify-center gap-2 rounded-2xl border border-[#171717]/12 bg-white px-4 py-3.5 text-xs font-bold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
+          >
+            <ShieldCheck className="h-4 w-4 text-[#E97824]" />
+            <span>{t.quickActions.reviewPayments}</span>
+          </Link>
+        )}
+        {showOrdersSummary && (
+          <Link
+            href="/admin/orders"
+            className="flex items-center justify-center gap-2 rounded-2xl border border-[#171717]/12 bg-white px-4 py-3.5 text-xs font-bold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
+          >
+            <ClipboardList className="h-4 w-4 text-[#C6A267]" />
+            <span>{t.quickActions.viewOrders}</span>
+          </Link>
+        )}
         {(role === "owner" || role === "developer") && (
           <button
             type="button"
@@ -217,7 +247,8 @@ export function AdminDashboardClient({
         })}
       </div>
 
-      {/* Revenue Chart + Most Ordered Dishes */}
+      {/* Revenue Chart + Most Ordered Dishes (owner/manager only) */}
+      {showFinancials && (
       <div className="grid gap-6 lg:grid-cols-12">
         <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e] lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -279,8 +310,10 @@ export function AdminDashboardClient({
           )}
         </section>
       </div>
+      )}
 
-      {/* Recent Orders & Recent Payments */}
+      {/* Recent Orders & Recent Payments (owner/manager only) */}
+      {showFinancials && (
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
           <div className="flex items-center justify-between">
@@ -332,6 +365,7 @@ export function AdminDashboardClient({
           )}
         </section>
       </div>
+      )}
     </div>
   );
 }

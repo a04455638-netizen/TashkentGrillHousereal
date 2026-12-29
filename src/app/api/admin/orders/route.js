@@ -2,33 +2,49 @@ import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/admin/auth";
 import { PERMISSIONS } from "@/lib/admin/roles";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { safePublicError } from "@/lib/security/errors";
 import {
   sendCustomerNotification,
   syncAdminTelegramReceiptMessage,
 } from "@/lib/telegram/notifications";
 
+const OWNER_ORDER_SELECT =
+  "id, order_number, customer_id, contact_name, contact_phone, fulfillment_type, requested_time, notes, subtotal_cents, total_cents, status, payment_status, kitchen_sent, kitchen_sent_at, estimated_prep_minutes, is_test, created_at, updated_at, order_items(id, product_id, product_name_snapshot, unit_price_cents, quantity, line_total_cents, special_instructions), order_status_history(id, previous_status, next_status, changed_by, actor_type, note, created_at), payments(status, rejection_reason, latest_submission_id, is_simulated_approval)";
+
+const KITCHEN_ORDER_SELECT =
+  "id, order_number, fulfillment_type, requested_time, notes, status, payment_status, estimated_prep_minutes, is_test, created_at, updated_at, order_items(id, product_name_snapshot, quantity, special_instructions), order_status_history(id, previous_status, next_status, created_at)";
+
+const SAFE_ORDER_MUTATION_SELECT =
+  "id, order_number, customer_id, contact_name, contact_phone, fulfillment_type, requested_time, notes, subtotal_cents, total_cents, status, payment_status, kitchen_sent, kitchen_sent_at, estimated_prep_minutes, is_test, created_at, updated_at";
+
+const KITCHEN_ORDER_MUTATION_SELECT =
+  "id, order_number, fulfillment_type, requested_time, notes, status, payment_status, estimated_prep_minutes, is_test, created_at, updated_at";
+
 export async function GET() {
   const auth = await requireAdminApi(PERMISSIONS.orders);
   if (!auth.ok) return auth.response;
 
+  const isKitchen = auth.session.role === "kitchen";
   const admin = createAdminSupabaseClient();
   let query = admin
     .from("orders")
-    .select("*, order_items(*), order_status_history(*), payments(status, rejection_reason, latest_submission_id, is_simulated_approval)")
+    .select(isKitchen ? KITCHEN_ORDER_SELECT : OWNER_ORDER_SELECT)
     .order("created_at", { ascending: false })
     .limit(100);
 
-  // Kitchen staff strictly sees ONLY approved REAL paid orders (never test orders)
-  if (auth.session.role === "kitchen") {
-    query = query.eq("payment_status", "APPROVED");
+  // Kitchen staff strictly sees ONLY approved REAL paid orders (never test orders or PII/payments)
+  if (isKitchen) {
+    query = query.eq("payment_status", "APPROVED").eq("is_test", false);
   }
 
   const { data, error } = await query;
-  if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-  const orders =
-    auth.session.role === "kitchen"
-      ? (data || []).filter((o) => !o.is_test)
-      : data || [];
+  if (error) {
+    return NextResponse.json(
+      { ok: false, error: safePublicError(error, "Unable to load orders.") },
+      { status: 500 }
+    );
+  }
+  const orders = isKitchen ? (data || []).filter((o) => !o.is_test) : data || [];
   return NextResponse.json({ ok: true, orders });
 }
 
@@ -49,7 +65,7 @@ export async function PATCH(request) {
   const admin = createAdminSupabaseClient();
   const { data: order, error: fetchErr } = await admin
     .from("orders")
-    .select("*")
+    .select(SAFE_ORDER_MUTATION_SELECT)
     .eq("id", orderId)
     .single();
 
@@ -129,7 +145,7 @@ export async function PATCH(request) {
 
     const { data: refreshed } = await admin
       .from("orders")
-      .select("*")
+      .select(SAFE_ORDER_MUTATION_SELECT)
       .eq("id", orderId)
       .single();
 
@@ -153,6 +169,12 @@ export async function PATCH(request) {
     if (order.is_test) {
       return NextResponse.json(
         { ok: false, error: "Kitchen role cannot access test orders." },
+        { status: 403 }
+      );
+    }
+    if (order.payment_status !== "APPROVED") {
+      return NextResponse.json(
+        { ok: false, error: "Kitchen role can only update APPROVED paid orders." },
         { status: 403 }
       );
     }
@@ -181,11 +203,14 @@ export async function PATCH(request) {
     patch.estimated_prep_minutes = Math.round(estMinutes);
   }
 
+  const returnCols =
+    auth.session.role === "kitchen" ? KITCHEN_ORDER_MUTATION_SELECT : SAFE_ORDER_MUTATION_SELECT;
+
   let updateQuery = admin.from("orders").update(patch).eq("id", orderId);
   if (nextStatus) {
     updateQuery = updateQuery.eq("status", order.status);
   }
-  let { data: updatedRows, error: updErr } = await updateQuery.select("*");
+  let { data: updatedRows, error: updErr } = await updateQuery.select(returnCols);
   let updated = Array.isArray(updatedRows) ? updatedRows[0] : null;
 
   let warning = null;
@@ -200,7 +225,7 @@ export async function PATCH(request) {
     if (Object.keys(patch).length > 0) {
       let retryQuery = admin.from("orders").update(patch).eq("id", orderId);
       if (nextStatus) retryQuery = retryQuery.eq("status", order.status);
-      const retry = await retryQuery.select("*");
+      const retry = await retryQuery.select(returnCols);
       updated = Array.isArray(retry.data) ? retry.data[0] : null;
       updErr = retry.error;
     } else {
@@ -210,7 +235,10 @@ export async function PATCH(request) {
   }
 
   if (updErr) {
-    return NextResponse.json({ ok: false, error: updErr.message }, { status: 400 });
+    return NextResponse.json(
+      { ok: false, error: safePublicError(updErr, "Failed to update order.") },
+      { status: 400 }
+    );
   }
   if (!updated) {
     return NextResponse.json(
@@ -235,7 +263,7 @@ export async function PATCH(request) {
     await sendCustomerNotification({
       orderId: updated.id,
       orderNumber: updated.order_number,
-      customerId: updated.customer_id,
+      customerId: order.customer_id,
       eventType: nextStatus,
       params: { fulfillmentType: "pickup", isTest: Boolean(updated.is_test) },
     });
