@@ -42,22 +42,35 @@ export async function PATCH(request) {
     if (!auth.ok) return auth.response;
 
     const admin = createAdminSupabaseClient();
+    const payload = {
+      id: 1,
+      is_configured: Boolean(body?.is_configured),
+      method_label: String(body?.method_label || "").trim(),
+      recipient_name: String(body?.recipient_name || "").trim(),
+      destination_details: String(body?.destination_details || "").trim(),
+      instructions: String(body?.instructions || "").trim(),
+      test_mode_enabled: Boolean(body?.test_mode_enabled),
+      test_mode_tester_telegram_ids: String(body?.test_mode_tester_telegram_ids || "").trim(),
+      test_mode_tester_emails: String(body?.test_mode_tester_emails || "").trim(),
+      updated_by: auth.session.admin.id,
+    };
+
     const { data, error } = await admin
       .from("payment_settings")
-      .upsert(
-        {
-          id: 1,
-          is_configured: Boolean(body?.is_configured),
-          method_label: String(body?.method_label || "").trim(),
-          recipient_name: String(body?.recipient_name || "").trim(),
-          destination_details: String(body?.destination_details || "").trim(),
-          instructions: String(body?.instructions || "").trim(),
-          updated_by: auth.session.admin.id,
-        },
-        { onConflict: "id" }
-      )
+      .upsert(payload, { onConflict: "id" })
       .select("*")
       .single();
+
+    if (error && /test_mode_/i.test(error.message || "")) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error:
+            "Run migration 202612280005_test_payment_mode.sql in Supabase SQL Editor first to enable Test Payment Mode.",
+        },
+        { status: 400 }
+      );
+    }
 
     if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
     return NextResponse.json({ ok: true, paymentSettings: data });

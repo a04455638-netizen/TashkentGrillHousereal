@@ -214,7 +214,9 @@ export async function POST(request) {
 
         await answerTelegramCallback(token, {
           callbackQueryId: cb.id,
-          text: "Payment approved & dispatched to kitchen once!",
+          text: payment.orders?.is_test
+            ? "TEST payment approved (blocked from real kitchen)!"
+            : "Payment approved & dispatched to kitchen once!",
         });
 
         // Notify customer (in-app + Telegram Bot 1)
@@ -225,7 +227,8 @@ export async function POST(request) {
           eventType: "payment_approved",
           params: {
             amountFormatted: formatUSD(payment.amount_cents) || "$0.00",
-            fulfillmentType: payment.orders?.fulfillment_type,
+            fulfillmentType: "pickup",
+            isTest: Boolean(payment.orders?.is_test),
           },
         });
         await sendCustomerNotification({
@@ -233,18 +236,18 @@ export async function POST(request) {
           orderNumber: payment.orders?.order_number,
           customerId: payment.orders?.customer_id,
           eventType: "order_accepted",
-          params: { fulfillmentType: payment.orders?.fulfillment_type },
+          params: { fulfillmentType: "pickup", isTest: Boolean(payment.orders?.is_test) },
         });
 
         if (chatId && messageId) {
+          const isTestOrder = Boolean(payment.orders?.is_test);
           await editTelegramMessageCaption(token, {
             chatId,
             messageId,
-            caption: `✅ PAYMENT APPROVED\nOrder #${payment.orders?.order_number}\nAmount: ${formatUSD(payment.amount_cents)}\nApproved by: ${reviewer}\nTime: ${formatChicagoDateTime(new Date().toISOString())}\n\nOrder dispatched to kitchen once.`,
+            caption: `${isTestOrder ? "🧪 [TEST] " : ""}✅ PAYMENT APPROVED\nOrder #${payment.orders?.order_number}\nAmount: ${formatUSD(payment.amount_cents)}${isTestOrder ? " (SIMULATED)" : ""}\nApproved by: ${reviewer}\nTime: ${formatChicagoDateTime(new Date().toISOString())}\n\n${isTestOrder ? "Test order — blocked from real kitchen & revenue." : "Order dispatched to kitchen once."}`,
             replyMarkup: buildOrderActionKeyboard({
               orderId: payment.order_id,
               status: "accepted",
-              fulfillmentType: payment.orders?.fulfillment_type || "pickup",
             }),
           });
         }
@@ -534,14 +537,16 @@ export async function POST(request) {
       await sendTelegramMessage(token, { chatId, text });
     } else if (cmd === "/today" || cmd === "/revenue") {
       const [{ data: ords }, { data: pays }] = await Promise.all([
-        admin.from("orders").select("created_at, status").limit(500),
-        admin.from("payments").select("amount_cents, status, reviewed_at, updated_at").eq("status", "APPROVED").limit(500),
+        admin.from("orders").select("created_at, status, is_test").limit(500),
+        admin.from("payments").select("amount_cents, status, is_test, reviewed_at, updated_at").eq("status", "APPROVED").limit(500),
       ]);
-      const todayOrders = (ords || []).filter((o) => isSameChicagoDay(o.created_at)).length;
-      const todayRev = (pays || [])
+      const realOrds = (ords || []).filter((o) => !o.is_test);
+      const realPays = (pays || []).filter((p) => !p.is_test);
+      const todayOrders = realOrds.filter((o) => isSameChicagoDay(o.created_at)).length;
+      const todayRev = realPays
         .filter((p) => isSameChicagoDay(p.reviewed_at || p.updated_at))
         .reduce((s, p) => s + (p.amount_cents || 0), 0);
-      const totalRev = (pays || []).reduce((s, p) => s + (p.amount_cents || 0), 0);
+      const totalRev = realPays.reduce((s, p) => s + (p.amount_cents || 0), 0);
 
       await sendTelegramMessage(token, {
         chatId,

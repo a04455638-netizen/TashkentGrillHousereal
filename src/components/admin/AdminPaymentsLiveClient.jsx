@@ -255,9 +255,16 @@ export function AdminPaymentsLiveClient({ role }) {
               >
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="font-mono text-base font-bold">
-                      {payment.orders?.order_number || payment.order_id?.slice(0, 8)}
-                    </p>
+                    <div className="flex items-center gap-2">
+                      <p className="font-mono text-base font-bold">
+                        {payment.orders?.order_number || payment.order_id?.slice(0, 8)}
+                      </p>
+                      {payment.is_test && (
+                        <span className="rounded-full border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
+                          🧪 TEST
+                        </span>
+                      )}
+                    </div>
                     <p className="text-xs text-[#756b60] dark:text-[#a89f93]">
                       {payment.orders?.contact_name || "Customer"} · {formatChicagoDateTime(payment.updated_at)}
                     </p>

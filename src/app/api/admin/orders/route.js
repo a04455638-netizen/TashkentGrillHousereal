@@ -15,14 +15,18 @@ export async function GET() {
     .order("created_at", { ascending: false })
     .limit(100);
 
-  // Kitchen staff strictly sees ONLY approved paid orders
+  // Kitchen staff strictly sees ONLY approved REAL paid orders (never test orders)
   if (auth.session.role === "kitchen") {
     query = query.eq("payment_status", "APPROVED");
   }
 
   const { data, error } = await query;
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
-  return NextResponse.json({ ok: true, orders: data || [] });
+  const orders =
+    auth.session.role === "kitchen"
+      ? (data || []).filter((o) => !o.is_test)
+      : data || [];
+  return NextResponse.json({ ok: true, orders });
 }
 
 export async function PATCH(request) {
@@ -130,7 +134,7 @@ export async function PATCH(request) {
       orderNumber: updated.order_number,
       customerId: updated.customer_id,
       eventType: nextStatus,
-      params: { fulfillmentType: updated.fulfillment_type },
+      params: { fulfillmentType: "pickup", isTest: Boolean(updated.is_test) },
     });
   }
 

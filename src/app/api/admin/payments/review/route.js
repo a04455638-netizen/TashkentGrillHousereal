@@ -41,7 +41,7 @@ export async function POST(request) {
     const admin = createAdminSupabaseClient();
     const { data: ord } = await admin
       .from("orders")
-      .select("id, order_number, customer_id, total_cents, fulfillment_type, status")
+      .select("id, order_number, customer_id, total_cents, fulfillment_type, status, is_test")
       .eq("id", body?.orderId)
       .maybeSingle();
 
@@ -66,6 +66,7 @@ export async function POST(request) {
           amountFormatted: formatUSD(ord.total_cents) || "$0.00",
           reason,
           fulfillmentType: ord.fulfillment_type,
+          isTest: Boolean(ord.is_test),
         },
       });
 
@@ -75,7 +76,7 @@ export async function POST(request) {
           orderNumber: ord.order_number,
           customerId: ord.customer_id,
           eventType: "order_accepted",
-          params: { fulfillmentType: ord.fulfillment_type },
+          params: { fulfillmentType: ord.fulfillment_type, isTest: Boolean(ord.is_test) },
         });
       }
 

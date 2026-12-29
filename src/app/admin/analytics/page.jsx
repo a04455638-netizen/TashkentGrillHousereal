@@ -21,8 +21,8 @@ export default async function AdminAnalyticsPage() {
     admin.from("order_items").select("product_name_snapshot, quantity, line_total_cents").limit(2000),
   ]);
 
-  const allOrders = orders || [];
-  const approved = (payments || []).filter((p) => p.status === "APPROVED");
+  const allOrders = (orders || []).filter((o) => !o.is_test);
+  const approved = (payments || []).filter((p) => p.status === "APPROVED" && !p.is_test);
 
   const totalApprovedRevenueCents = approved.reduce((s, p) => s + (p.amount_cents || 0), 0);
   const avgOrderValueCents =

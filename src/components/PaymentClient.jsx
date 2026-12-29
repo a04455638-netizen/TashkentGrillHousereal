@@ -339,25 +339,41 @@ export function PaymentClient({ orderId }) {
         <span>Back to Orders</span>
       </Link>
 
-      {/* Demo Mode Safety Notice */}
-      <div
-        role="alert"
-        className="mt-4 flex items-start gap-3 rounded-3xl border border-[#E97824]/45 bg-[#E97824]/10 p-4 text-[#171717] dark:bg-[#E97824]/14 dark:text-[#F8F3EA]"
-      >
-        <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#E97824]" />
-        <div>
-          <p className="text-sm font-bold">
-            Manual Payment Verification — Demo Mode
-          </p>
-          <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
-            Do not send real money or upload sensitive banking screenshots yet.
-            Receipts are validated in memory via server-side magic-byte checks
-            and are not stored in public storage until Supabase Phase 5 is
-            configured. We never ask for card numbers, CVV, PIN, passwords, or
-            OTPs.
-          </p>
+      {/* Test Mode or Demo Mode Safety Notice */}
+      {order.isTest ? (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-3 rounded-3xl border-2 border-amber-500/70 bg-amber-500/15 p-4 text-[#171717] dark:text-[#F8F3EA]"
+        >
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <div>
+            <p className="text-sm font-bold uppercase tracking-wide">
+              🧪 TEST ORDER — Simulated Payment Mode
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
+              This is an isolated test order. No real money is involved, it is
+              excluded from real revenue/analytics, and it will never be sent to
+              the real kitchen. Status updates arrive live from the Admin Bot.
+            </p>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-3 rounded-3xl border border-[#E97824]/45 bg-[#E97824]/10 p-4 text-[#171717] dark:bg-[#E97824]/14 dark:text-[#F8F3EA]"
+        >
+          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#E97824]" />
+          <div>
+            <p className="text-sm font-bold">
+              Manual Transfer Verification — Pickup Only
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
+              We never ask for card numbers, CVV, PIN, passwords, or OTPs. Upload
+              a clear receipt image after completing your transfer.
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Header & Order Status */}
       <div className="mt-6 flex flex-wrap items-start justify-between gap-4">

@@ -13,6 +13,7 @@ export function buildFormattedAdminReceiptCaption({
   items = [],
   submittedAt,
   duplicateWarning = false,
+  isTest = false,
 }) {
   const itemsText =
     items.length > 0
@@ -22,14 +23,16 @@ export function buildFormattedAdminReceiptCaption({
   const method = "Pickup";
 
   return [
-    `NEW PAYMENT RECEIVED FOR REVIEW`,
+    isTest ? `🧪 [TEST MODE — NO REAL PAYMENT]` : null,
+    isTest ? `TEST PAYMENT RECEIPT FOR REVIEW` : `NEW PAYMENT RECEIVED FOR REVIEW`,
     ``,
     `Order ID: #${orderNumber}`,
     `Submission ID: ${submissionId}`,
     `Customer: ${customerName || "Guest"}`,
     `Phone: ${customerPhone || "—"}`,
-    `Amount: ${formatUSD(amountCents) || "$0.00"}`,
+    `Amount: ${formatUSD(amountCents) || "$0.00"}${isTest ? " (SIMULATED)" : ""}`,
     `Method: ${method}`,
+    isTest ? `Kitchen: BLOCKED (Test Order)` : null,
     duplicateWarning ? `⚠️ WARNING: Duplicate receipt fingerprint detected!` : null,
     ``,
     `ORDER ITEMS:`,
@@ -89,6 +92,7 @@ export async function dispatchReceiptPhotoToAdminBot({
   ext = "jpg",
   duplicateWarning = false,
   submittedAt = new Date().toISOString(),
+  isTest = false,
 }) {
   const token = process.env.TELEGRAM_PAYMENT_BOT_TOKEN;
   const adminChatId = process.env.TELEGRAM_PAYMENT_ADMIN_CHAT_ID;
@@ -107,6 +111,7 @@ export async function dispatchReceiptPhotoToAdminBot({
     items,
     submittedAt,
     duplicateWarning,
+    isTest,
   });
 
   const replyMarkup = buildAdminReviewKeyboard({ orderUuid, submissionId });

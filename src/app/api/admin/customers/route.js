@@ -12,16 +12,17 @@ export async function GET() {
     admin.from("customers").select("*").order("created_at", { ascending: false }).limit(200),
     admin
       .from("orders")
-      .select("id, order_number, customer_id, contact_name, contact_phone, total_cents, payment_status, status, created_at")
+      .select("id, order_number, customer_id, contact_name, contact_phone, total_cents, payment_status, status, is_test, created_at")
       .order("created_at", { ascending: false })
       .limit(500),
   ]);
 
   if (custErr) return NextResponse.json({ ok: false, error: custErr.message }, { status: 500 });
 
-  // Aggregate real stats cleanly from DB orders
+  // Aggregate real stats cleanly from REAL DB orders only (exclude test orders)
   const byCustomer = {};
   for (const o of orders || []) {
+    if (o.is_test) continue;
     const key = o.customer_id || `phone:${o.contact_phone}`;
     if (!byCustomer[key]) {
       byCustomer[key] = {

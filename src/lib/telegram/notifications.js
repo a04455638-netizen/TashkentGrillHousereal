@@ -77,7 +77,8 @@ export async function sendCustomerNotification({
     return { ok: true, inAppId: inAppRow?.id || null, telegramSent: false, reason: "no_telegram_chat" };
   }
 
-  const text = `${tpl.title}\n\n${tpl.body}`;
+  const textPrefix = params?.isTest ? "🧪 [TEST ORDER] " : "";
+  const text = `${textPrefix}${tpl.title}\n\n${tpl.body}`;
   const tgRes = await sendTelegramMessage(botToken, {
     chatId: tgChatId,
     text,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -14,11 +14,14 @@ import {
   Lock,
   ShoppingBag,
   ArrowRight,
+  FlaskConical,
+  Loader2,
 } from "lucide-react";
 import { useCartStore } from "@/stores/cartStore";
 import { useOrdersStore } from "@/stores/ordersStore";
 import { useHasHydrated } from "@/hooks/useHasHydrated";
 import { useTelegram } from "@/components/TelegramProvider";
+import { useToast } from "@/components/ToastProvider";
 import {
   calculateLineTotalCents,
   calculateSubtotalCents,
@@ -40,7 +43,8 @@ export function CheckoutClient() {
   const items = useCartStore((state) => state.items);
   const clearCart = useCartStore((state) => state.clearCart);
   const createDemoOrder = useOrdersStore((state) => state.createDemoOrder);
-  const { user: tgUser, haptic } = useTelegram();
+  const { user: tgUser, initData, haptic } = useTelegram();
+  const { showToast } = useToast();
 
   const [fullName, setFullName] = useState(
     tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : ""
@@ -51,6 +55,23 @@ export function CheckoutClient() {
   const [requestedTime, setRequestedTime] = useState("");
   const [notes, setNotes] = useState("");
   const [errors, setErrors] = useState({});
+  const [testMode, setTestMode] = useState({ enabled: false, canSimulate: false });
+  const [simulating, setSimulating] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/payments/mode", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ telegramInitData: initData || "" }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.ok) {
+          setTestMode({ enabled: Boolean(d.testModeEnabled), canSimulate: Boolean(d.canSimulate) });
+        }
+      })
+      .catch(() => {});
+  }, [initData]);
 
   if (!hydrated) {
     return (
@@ -137,6 +158,72 @@ export function CheckoutClient() {
     router.push(`/payment/${encodeURIComponent(saved.id)}`);
   };
 
+  const handleSimulatePayment = async () => {
+    if (!validate()) {
+      haptic("error");
+      return;
+    }
+    setSimulating(true);
+    try {
+      const requestedLabel =
+        requestedTimeMode === "asap"
+          ? "ASAP Pickup"
+          : `${requestedDate} at ${requestedTime}`;
+
+      const res = await fetch("/api/payments/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contact: { fullName: fullName.trim(), phone: formatUSPhone(phone) },
+          requestedTime: requestedLabel,
+          notes,
+          telegramInitData: initData || "",
+          items: items.map((i) => ({
+            id: i.id,
+            quantity: i.quantity,
+            specialInstructions: i.specialInstructions || "",
+          })),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        haptic("error");
+        showToast(data.error || "Test simulation failed.", "error");
+        return;
+      }
+
+      // Store local reference for immediate payment waiting screen + Realtime tracking
+      createDemoOrder({
+        id: data.orderNumber,
+        orderAccessToken: data.orderAccessToken,
+        isTest: true,
+        fulfillmentType: "pickup",
+        itemCount: items.reduce((s, i) => s + i.quantity, 0),
+        subtotalCents: data.amountCents,
+        contact: { fullName: `[TEST] ${fullName.trim()}`, phone: formatUSPhone(phone) },
+        notes: `[TEST ORDER] ${notes}`.trim(),
+        items,
+        requestedTime: requestedLabel,
+        paymentStatus: "PENDING_REVIEW",
+        latestSubmissionId: data.submissionId,
+        kitchenSent: false,
+      });
+
+      haptic("success");
+      showToast(
+        data.adminBotDispatched
+          ? "Test receipt sent to Admin Telegram Bot!"
+          : "Test payment submitted for review."
+      );
+      clearCart();
+      router.push(`/payment/${encodeURIComponent(data.orderNumber)}`);
+    } catch {
+      showToast("Network error simulating test payment.", "error");
+    } finally {
+      setSimulating(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
       <Link
@@ -146,6 +233,26 @@ export function CheckoutClient() {
         <ArrowLeft className="h-3.5 w-3.5" />
         <span>Back to Bag</span>
       </Link>
+
+      {/* Test Mode Banner (visible when owner enables Test Payment Mode) */}
+      {testMode.enabled && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-3 rounded-3xl border-2 border-amber-500/70 bg-amber-500/15 p-4 text-[#171717] dark:text-[#F8F3EA]"
+        >
+          <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <div>
+            <p className="text-sm font-bold uppercase tracking-wide">
+              🧪 TEST MODE ACTIVE — No Real Payments
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#e5dcd0]">
+              {testMode.canSimulate
+                ? "You are signed in as an authorized tester. Use Simulate Payment below to send a watermarked test receipt to the Admin Telegram Bot without entering bank details."
+                : "Test Payment Mode is enabled for authorized testers only. Real bank transfers are not configured yet."}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* Pickup Notice Banner */}
       <div
@@ -453,6 +560,22 @@ export function CheckoutClient() {
                 </span>
               </div>
             </div>
+
+            {testMode.enabled && testMode.canSimulate && (
+              <button
+                type="button"
+                disabled={simulating}
+                onClick={handleSimulatePayment}
+                className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full border-2 border-amber-500 bg-amber-500/15 px-6 text-sm font-bold text-amber-900 transition-all hover:bg-amber-500 hover:text-white disabled:opacity-60 dark:text-amber-300 dark:hover:text-[#171717]"
+              >
+                {simulating ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <FlaskConical className="h-4 w-4" />
+                )}
+                <span>{simulating ? "Sending Test Receipt..." : "Simulate Payment (Test Mode)"}</span>
+              </button>
+            )}
 
             <button
               type="submit"

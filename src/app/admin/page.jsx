@@ -26,8 +26,8 @@ export default async function AdminDashboardPage() {
     admin.from("restaurant_settings").select("value").eq("key", "ordering_status").maybeSingle(),
   ]);
 
-  const allOrders = orders || [];
-  const allPayments = payments || [];
+  const allOrders = (orders || []).filter((o) => !o.is_test);
+  const allPayments = (payments || []).filter((p) => !p.is_test);
   const approvedPayments = allPayments.filter((p) => p.status === "APPROVED");
 
   // Compute real daily/weekly/monthly series

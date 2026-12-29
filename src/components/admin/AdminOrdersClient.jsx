@@ -250,10 +250,17 @@ export function AdminOrdersClient({ role }) {
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
-                      <p className="font-mono text-base font-bold">{order.order_number}</p>
+                      <div className="flex items-center gap-2">
+                        <p className="font-mono text-base font-bold">{order.order_number}</p>
+                        {order.is_test && (
+                          <span className="rounded-full border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
+                            🧪 TEST
+                          </span>
+                        )}
+                      </div>
                       <p className="text-xs text-[#756b60] dark:text-[#a89f93]">
                         {formatChicagoDateTime(order.created_at)} ·{" "}
-                        <span className="capitalize font-semibold">{order.fulfillment_type}</span>
+                        <span className="font-semibold">Pickup</span>
                       </p>
                     </div>
                     <div className="text-right">

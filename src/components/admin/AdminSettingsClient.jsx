@@ -29,6 +29,9 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
     recipient_name: initialPaymentSettings?.recipient_name || "",
     destination_details: initialPaymentSettings?.destination_details || "",
     instructions: initialPaymentSettings?.instructions || "",
+    test_mode_enabled: Boolean(initialPaymentSettings?.test_mode_enabled),
+    test_mode_tester_telegram_ids: initialPaymentSettings?.test_mode_tester_telegram_ids || "",
+    test_mode_tester_emails: initialPaymentSettings?.test_mode_tester_emails || "",
   });
 
   async function saveRestaurantSetting(key, value, msg, isPublic = true) {
@@ -232,6 +235,61 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
               />
               Enable manual transfer payment method for customers
             </label>
+
+            {/* Owner-Only Test Payment Mode Toggle */}
+            <div className={`space-y-3 rounded-2xl border p-4 ${
+              payment.test_mode_enabled
+                ? "border-amber-500/60 bg-amber-500/10"
+                : "border-[#171717]/12 bg-[#F8F3EA]/50 dark:border-[#F8F3EA]/12 dark:bg-[#171717]/60"
+            }`}>
+              <label className="flex cursor-pointer items-center justify-between gap-3">
+                <div>
+                  <p className="text-sm font-bold text-[#171717] dark:text-[#F8F3EA]">
+                    🧪 Test Payment Mode (No Real Payments)
+                  </p>
+                  <p className="text-xs text-[#655c52] dark:text-[#a89f93]">
+                    Let authorized testers simulate pickup orders with clearly marked test receipts. Test orders never reach the real kitchen and are excluded from real revenue &amp; analytics.
+                  </p>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={payment.test_mode_enabled}
+                  onChange={(e) => setPayment({ ...payment, test_mode_enabled: e.target.checked })}
+                  className="h-5 w-5 shrink-0 accent-[#E97824]"
+                />
+              </label>
+
+              {payment.test_mode_enabled && (
+                <div className="grid gap-3 border-t border-amber-500/30 pt-3 sm:grid-cols-2">
+                  <div>
+                    <label className="text-xs font-semibold">
+                      Authorized Tester Telegram User IDs
+                    </label>
+                    <input
+                      value={payment.test_mode_tester_telegram_ids}
+                      onChange={(e) =>
+                        setPayment({ ...payment, test_mode_tester_telegram_ids: e.target.value })
+                      }
+                      placeholder="Comma-separated numeric IDs (admin IDs always allowed)"
+                      className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-white px-3.5 py-2 text-xs dark:border-[#F8F3EA]/15 dark:bg-[#201f1e]"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold">
+                      Authorized Tester Emails (optional)
+                    </label>
+                    <input
+                      value={payment.test_mode_tester_emails}
+                      onChange={(e) =>
+                        setPayment({ ...payment, test_mode_tester_emails: e.target.value })
+                      }
+                      placeholder="owner@example.com, tester@example.com"
+                      className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-white px-3.5 py-2 text-xs dark:border-[#F8F3EA]/15 dark:bg-[#201f1e]"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label className="text-xs font-semibold">Payment Method Name</label>

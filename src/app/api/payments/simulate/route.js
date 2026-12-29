@@ -1,0 +1,253 @@
+import crypto from "node:crypto";
+import { NextResponse } from "next/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { getAdminSession } from "@/lib/admin/auth";
+import { validateTelegramInitData } from "@/lib/telegramAuth";
+import { clampQuantity, formatUSD, isValidUSPhone } from "@/lib/format";
+import { sha256Buffer } from "@/lib/telegramPaymentBot";
+import { dispatchReceiptPhotoToAdminBot } from "@/lib/telegram/paymentAdminDispatch";
+import { sendCustomerNotification } from "@/lib/telegram/notifications";
+import { checkRateLimit } from "@/lib/security/rateLimit";
+import { safePublicError } from "@/lib/security/errors";
+import {
+  generateTestReceiptPngBuffer,
+  getPaymentTestModeConfig,
+  isAuthorizedTester,
+} from "@/lib/testMode";
+
+/**
+ * TEST PAYMENT MODE — Simulate a pickup order + watermarked test receipt
+ * and dispatch it to the authorized Admin Telegram Bot (`@TashkentGrillAdminBot`).
+ *
+ * Strict security guarantees:
+ * - Only works when Owner enabled `payment_settings.test_mode_enabled = true`.
+ * - Strictly restricted to authorized testers (web admin OR verified Telegram tester ID).
+ * - Always marks `orders.is_test = true`, `payments.is_test = true`, `payment_receipts.is_test = true`.
+ * - Never charges real money, never sends to real kitchen, excluded from real revenue/analytics.
+ * - Pickup only (rejects delivery).
+ */
+export async function POST(request) {
+  const rl = checkRateLimit(request, { keyPrefix: "simulate-payment", limit: 10, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
+  try {
+    const body = await request.json();
+    const config = await getPaymentTestModeConfig();
+    if (!config.enabled) {
+      return NextResponse.json(
+        { ok: false, error: "Test Payment Mode is currently disabled." },
+        { status: 403 }
+      );
+    }
+
+    const adminSession = await getAdminSession().catch(() => null);
+    let telegramUser = null;
+    const initData = String(body?.telegramInitData || "").trim();
+    if (initData && process.env.TELEGRAM_CUSTOMER_BOT_TOKEN) {
+      const check = validateTelegramInitData(initData, process.env.TELEGRAM_CUSTOMER_BOT_TOKEN);
+      if (check.valid && check.user?.id) telegramUser = check.user;
+    }
+
+    if (!isAuthorizedTester({ config, adminSession, telegramUser })) {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Test Payment Mode is restricted to authorized testers only.",
+        },
+        { status: 403 }
+      );
+    }
+
+    const admin = createAdminSupabaseClient();
+    const testerLabel =
+      adminSession?.user?.email ||
+      (telegramUser?.username ? `@${telegramUser.username}` : `TG:${telegramUser?.id || "tester"}`);
+
+    let orderRow = null;
+    let orderAccessToken = String(body?.orderAccessToken || "").trim();
+
+    // Reuse existing test order (e.g., resubmitting test receipt after rejection/recheck)
+    const existingOrderNumber = String(body?.existingOrderNumber || "").trim();
+    if (existingOrderNumber) {
+      const { data: existing } = await admin
+        .from("orders")
+        .select("id, order_number, customer_id, contact_name, contact_phone, total_cents, is_test, order_items(product_name_snapshot, quantity)")
+        .eq("order_number", existingOrderNumber)
+        .maybeSingle();
+      if (existing && existing.is_test) {
+        orderRow = existing;
+      }
+    }
+
+    // Create a brand new isolated TEST pickup order
+    if (!orderRow) {
+      const contactName = String(body?.contact?.fullName || "").trim();
+      const contactPhone = String(body?.contact?.phone || "").trim();
+      if (contactName.length < 2) {
+        return NextResponse.json({ ok: false, error: "Full name is required." }, { status: 400 });
+      }
+      if (!isValidUSPhone(contactPhone)) {
+        return NextResponse.json(
+          { ok: false, error: "Valid 10-digit US phone number is required." },
+          { status: 400 }
+        );
+      }
+
+      const rawItems = Array.isArray(body?.items) ? body.items : [];
+      if (rawItems.length === 0) {
+        return NextResponse.json({ ok: false, error: "Order must contain at least one item." }, { status: 400 });
+      }
+      const sanitizedItems = rawItems.map((entry) => ({
+        product_id: String(entry?.id || entry?.product_id || "").trim(),
+        quantity: clampQuantity(entry?.quantity, 1, 99),
+        special_instructions: String(entry?.specialInstructions || "").trim().slice(0, 240),
+      }));
+
+      // Link verified Telegram customer if present
+      let customerId = null;
+      if (telegramUser?.id) {
+        const { data: cust } = await admin
+          .from("customers")
+          .upsert(
+            {
+              telegram_user_id: telegramUser.id,
+              telegram_username: telegramUser.username || null,
+              full_name: contactName,
+              phone: contactPhone,
+            },
+            { onConflict: "telegram_user_id" }
+          )
+          .select("id")
+          .maybeSingle();
+        customerId = cust?.id || null;
+      }
+
+      const idempotencyKey = body?.idempotencyKey
+        ? `test-${String(body.idempotencyKey).slice(0, 100)}`
+        : `test-${Date.now()}-${crypto.randomBytes(6).toString("hex")}`;
+
+      const { data: created, error: createErr } = await admin.rpc("create_order_atomic", {
+        p_idempotency_key: idempotencyKey,
+        p_customer_id: customerId,
+        p_fulfillment_type: "pickup",
+        p_contact_name: `[TEST] ${contactName}`,
+        p_contact_phone: contactPhone,
+        p_delivery_address: null,
+        p_requested_time: body?.requestedTime ? String(body.requestedTime).trim() : "ASAP Pickup",
+        p_notes: `[TEST ORDER] ${String(body?.notes || "").trim()}`.slice(0, 300),
+        p_items: sanitizedItems,
+      });
+
+      if (createErr || !created?.order_id) {
+        return NextResponse.json(
+          { ok: false, error: createErr?.message || "Could not create test order." },
+          { status: 400 }
+        );
+      }
+
+      orderAccessToken = created.order_access_token || "";
+
+      // Explicitly flag order & payment as isolated TEST records
+      await Promise.all([
+        admin.from("orders").update({ is_test: true }).eq("id", created.order_id),
+        admin.from("payments").update({ is_test: true }).eq("order_id", created.order_id),
+      ]);
+
+      const { data: fullOrder } = await admin
+        .from("orders")
+        .select("id, order_number, customer_id, contact_name, contact_phone, total_cents, is_test, order_items(product_name_snapshot, quantity)")
+        .eq("id", created.order_id)
+        .single();
+      orderRow = fullOrder;
+    }
+
+    // Generate watermarked TEST RECEIPT PNG image buffer
+    const nowIso = new Date().toISOString();
+    const receiptBuffer = await generateTestReceiptPngBuffer({
+      orderNumber: orderRow.order_number,
+      amountFormatted: formatUSD(orderRow.total_cents) || "$0.00",
+      testerLabel,
+      timestamp: nowIso,
+    });
+    const sha256Hash = sha256Buffer(receiptBuffer);
+    const storagePath = `test/${orderRow.order_number}/${Date.now()}-${sha256Hash.slice(0, 12)}.png`;
+
+    const { error: uploadErr } = await admin.storage
+      .from("payment-receipts")
+      .upload(storagePath, receiptBuffer, {
+        contentType: "image/png",
+        upsert: false,
+      });
+
+    if (uploadErr) {
+      return NextResponse.json({ ok: false, error: "Failed to store test receipt." }, { status: 500 });
+    }
+
+    const { data: submission, error: rpcErr } = await admin.rpc(
+      "record_receipt_submission_atomic",
+      {
+        p_order_number: orderRow.order_number,
+        p_owner_verified: true,
+        p_storage_path: storagePath,
+        p_mime_type: "image/png",
+        p_file_size_bytes: receiptBuffer.length,
+        p_sha256_hash: sha256Hash,
+        p_uploaded_by: orderRow.customer_id || null,
+      }
+    );
+
+    if (rpcErr) {
+      await admin.storage.from("payment-receipts").remove([storagePath]);
+      return NextResponse.json({ ok: false, error: rpcErr.message }, { status: 400 });
+    }
+
+    // Mark receipt as test
+    await admin
+      .from("payment_receipts")
+      .update({ is_test: true })
+      .eq("id", submission.receipt_id);
+
+    // Send watermarked TEST receipt photo to Bot 2 (@TashkentGrillAdminBot)
+    const botDispatch = await dispatchReceiptPhotoToAdminBot({
+      orderUuid: orderRow.id,
+      orderNumber: orderRow.order_number,
+      submissionId: submission.submission_id,
+      customerName: orderRow.contact_name,
+      customerPhone: orderRow.contact_phone,
+      amountCents: orderRow.total_cents,
+      fulfillmentType: "pickup",
+      items: orderRow.order_items || [],
+      buffer: receiptBuffer,
+      mimeType: "image/png",
+      ext: "png",
+      duplicateWarning: submission.duplicate_flagged,
+      submittedAt: nowIso,
+      isTest: true,
+    });
+
+    // Notify customer via Bot 1 (clearly labeled [TEST])
+    await sendCustomerNotification({
+      orderId: orderRow.id,
+      orderNumber: orderRow.order_number,
+      customerId: orderRow.customer_id,
+      eventType: "receipt_received",
+      params: { amountFormatted: formatUSD(orderRow.total_cents) || "$0.00", isTest: true },
+    });
+
+    return NextResponse.json({
+      ok: true,
+      isTest: true,
+      orderId: orderRow.id,
+      orderNumber: orderRow.order_number,
+      orderAccessToken,
+      amountCents: orderRow.total_cents,
+      submissionId: submission.submission_id,
+      adminBotDispatched: Boolean(botDispatch.sent),
+    });
+  } catch (err) {
+    return NextResponse.json(
+      { ok: false, error: safePublicError(err, "Unable to simulate test payment.") },
+      { status: 500 }
+    );
+  }
+}
