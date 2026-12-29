@@ -123,7 +123,7 @@ export async function POST(request) {
     const admin = createAdminSupabaseClient();
     const { data: orderRow, error: orderErr } = await admin
       .from("orders")
-      .select("id, order_number, customer_id, order_access_token_hash, contact_name, contact_phone, fulfillment_type, total_cents, is_test, order_items(product_name_snapshot, quantity)")
+      .select("id, order_number, customer_id, order_access_token_hash, contact_name, contact_phone, fulfillment_type, total_cents, status, payment_status, is_test, order_items(product_name_snapshot, quantity)")
       .eq("order_number", orderId)
       .maybeSingle();
 
@@ -131,6 +131,23 @@ export async function POST(request) {
       return NextResponse.json(
         { ok: false, error: "Order not found." },
         { status: 404 }
+      );
+    }
+
+    // Block duplicate payment/receipt submissions BEFORE touching Storage
+    if (orderRow.payment_status === "APPROVED" || orderRow.status === "completed") {
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "Payment for this order is already approved. Duplicate payment submissions are blocked.",
+        },
+        { status: 409 }
+      );
+    }
+    if (orderRow.payment_status === "CANCELLED" || orderRow.status === "cancelled") {
+      return NextResponse.json(
+        { ok: false, error: "Cannot submit payment for a cancelled order." },
+        { status: 409 }
       );
     }
 

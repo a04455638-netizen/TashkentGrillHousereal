@@ -117,16 +117,11 @@ export function OrdersClient() {
     [initData]
   );
 
-  // Initial fetch, Telegram ready refresh, polling, Realtime, and foreground/reopen listeners
+  // Initial fetch, Telegram ready refresh, adaptive polling (7s active / 25s terminal),
+  // Realtime, online reconnect, and foreground/reopen listeners
   useEffect(() => {
     if (!hydrated) return;
     fetchLiveOrders({ silent: false });
-
-    const interval = window.setInterval(() => {
-      if (document.visibilityState === "visible") {
-        fetchLiveOrders({ silent: true });
-      }
-    }, 12000);
 
     const onVisibility = () => {
       if (document.visibilityState === "visible") {
@@ -134,8 +129,10 @@ export function OrdersClient() {
       }
     };
     const onFocus = () => fetchLiveOrders({ silent: true });
+    const onOnline = () => fetchLiveOrders({ silent: true });
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
+    window.addEventListener("online", onOnline);
 
     // Telegram Mini App reopen/foreground event
     const tg = getTelegramWebApp();
@@ -165,9 +162,9 @@ export function OrdersClient() {
       : null;
 
     return () => {
-      window.clearInterval(interval);
       document.removeEventListener("visibilitychange", onVisibility);
       window.removeEventListener("focus", onFocus);
+      window.removeEventListener("online", onOnline);
       try {
         tg?.offEvent?.("activated", onTgActivated);
       } catch {
@@ -178,6 +175,21 @@ export function OrdersClient() {
       }
     };
   }, [hydrated, tgReady, fetchLiveOrders]);
+
+  // Fast 7s polling whenever any order is still active/unpaid; 25s otherwise
+  useEffect(() => {
+    if (!hydrated) return;
+    const hasActiveOrder = dbOrders.some(
+      (o) => o.status !== "completed" && o.status !== "cancelled"
+    );
+    const pollMs = hasActiveOrder ? 7000 : 25000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        fetchLiveOrders({ silent: true });
+      }
+    }, pollMs);
+    return () => window.clearInterval(timer);
+  }, [hydrated, dbOrders, fetchLiveOrders]);
 
   if (!hydrated || (loading && dbOrders.length === 0)) {
     return (
@@ -299,7 +311,7 @@ export function OrdersClient() {
                         {isTest && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/60 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-800 dark:text-amber-300">
                             <FlaskConical className="h-3 w-3" />
-                            TEST MODE
+                            TEST ORDER
                           </span>
                         )}
                         <span
@@ -310,12 +322,24 @@ export function OrdersClient() {
                         >
                           {isApproved
                             ? isTest
-                              ? "Test Payment Approved"
+                              ? "Payment Approved (Simulated)"
                               : "Payment Approved"
                             : paymentMeta.label}
                         </span>
-                        <span className="rounded-full bg-[#E97824]/12 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] text-[#E97824]">
-                          {getStatusLabel(order.status)}
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] ${
+                            order.status === "completed"
+                              ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400"
+                              : order.status === "cancelled"
+                              ? "bg-red-500/12 text-red-700 dark:text-red-300"
+                              : "bg-[#E97824]/12 text-[#E97824]"
+                          }`}
+                        >
+                          {order.status === "completed"
+                            ? "Completed"
+                            : order.status === "accepted"
+                            ? "Order Accepted"
+                            : getStatusLabel(order.status)}
                         </span>
                       </div>
 
@@ -336,7 +360,9 @@ export function OrdersClient() {
                             ? "Blocked from real kitchen"
                             : order.kitchen_sent
                             ? "Sent to kitchen"
-                            : "Held until payment approved"}
+                            : paymentStatus === PAYMENT_STATUSES.CANCELLED
+                            ? "Cancelled"
+                            : "Awaiting payment approval"}
                         </span>
                       </p>
                     </div>
@@ -351,26 +377,38 @@ export function OrdersClient() {
                     </div>
                   </div>
 
-                  {/* Status / Payment Callout (NO Pay & Upload Receipt after approval!) */}
+                  {/* Status / Payment Callout (NO Pay & Upload Receipt or payment instructions after approval!) */}
                   {isApproved ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-emerald-500/35 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-900 dark:text-emerald-200">
                       <div className="flex items-start gap-2">
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         <div>
                           <p className="font-bold">
-                            {isTest
-                              ? "Payment Approved (Simulated Test) · Order Accepted"
-                              : "Payment Approved · Order Accepted"}
+                            {order.status === "completed"
+                              ? `Payment Approved · Completed${isTest ? " (Simulated Test)" : ""}`
+                              : order.status === "ready"
+                              ? `Payment Approved · Ready for Pickup${isTest ? " (Simulated)" : ""}`
+                              : order.status === "preparing"
+                              ? `Payment Approved · Preparing${isTest ? " (Simulated)" : ""}`
+                              : `Payment Approved · Order Accepted${isTest ? " (Simulated Test)" : ""}`}
                           </p>
                           <p className="mt-0.5 opacity-90">
                             {isTest
-                              ? "No real funds charged. This test order will never enter the real kitchen."
+                              ? order.status === "completed"
+                                ? "Simulated test order lifecycle complete. No real funds charged and nothing entered the real kitchen."
+                                : "Simulated test order — no real funds charged, no real food prepared, and blocked from the real kitchen."
+                              : order.status === "completed"
+                              ? "Thank you for ordering from Tashkent Grill House! Your pickup order is complete."
+                              : order.status === "ready"
+                              ? `Your order is ready for pickup at ${RESTAURANT_INFO.address.formatted}.`
                               : "Your payment is confirmed and your pickup order is moving through preparation."}
                           </p>
                         </div>
                       </div>
                     </div>
-                  ) : paymentStatus !== PAYMENT_STATUSES.CANCELLED ? (
+                  ) : paymentStatus !== PAYMENT_STATUSES.CANCELLED &&
+                    order.status !== "completed" &&
+                    order.status !== "cancelled" ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C6A267]/30 bg-[#F8F3EA]/65 px-4 py-3 text-xs dark:bg-[#171717]/70">
                       <span className="text-[#4e473f] dark:text-[#d4cbc0]">
                         {paymentMeta.customerMessage}
@@ -405,6 +443,7 @@ export function OrdersClient() {
                   <OrderStatusTracker
                     status={order.status}
                     fulfillmentType="pickup"
+                    isTest={isTest}
                   />
 
                   {/* Order Items & Pickup Details */}

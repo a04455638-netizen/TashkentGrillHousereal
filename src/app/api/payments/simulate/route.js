@@ -71,7 +71,7 @@ export async function POST(request) {
     if (existingOrderNumber) {
       const { data: existing, error: existErr } = await admin
         .from("orders")
-        .select("id, order_number, customer_id, order_access_token_hash, contact_name, contact_phone, total_cents, is_test, order_items(product_name_snapshot, quantity)")
+        .select("id, order_number, customer_id, order_access_token_hash, contact_name, contact_phone, total_cents, status, payment_status, is_test, order_items(product_name_snapshot, quantity)")
         .eq("order_number", existingOrderNumber)
         .maybeSingle();
       if (existErr || !existing) {
@@ -79,6 +79,18 @@ export async function POST(request) {
       }
       if (!existing.is_test) {
         return NextResponse.json({ ok: false, error: "Cannot simulate payment on a real order." }, { status: 400 });
+      }
+      if (existing.payment_status === "APPROVED" || existing.status === "completed") {
+        return NextResponse.json(
+          { ok: false, error: "Test payment is already approved. Duplicate submissions are blocked." },
+          { status: 409 }
+        );
+      }
+      if (existing.payment_status === "CANCELLED" || existing.status === "cancelled") {
+        return NextResponse.json(
+          { ok: false, error: "Cannot simulate payment on a cancelled order." },
+          { status: 409 }
+        );
       }
       let ownerOk = Boolean(adminSession?.admin?.is_active);
       if (!ownerOk && orderAccessToken && existing.order_access_token_hash) {

@@ -27,9 +27,11 @@ export function getStatusLabel(statusId) {
 export function OrderStatusTracker({
   status = "pending",
   fulfillmentType = "pickup",
+  isTest = false,
   onSimulateStatus = null,
 }) {
   const isCancelled = status === "cancelled";
+  const isCompleted = status === "completed";
 
   // Linear pickup-only track: Payment Pending -> Payment Approved -> Preparing -> Ready for Pickup -> Completed
   const steps = ORDER_STATUSES.filter((entry) => entry.id !== "cancelled");
@@ -44,6 +46,8 @@ export function OrderStatusTracker({
   const progressPct =
     isCancelled || steps.length <= 1
       ? 0
+      : isCompleted
+      ? 100
       : Math.round((activeIndex / (steps.length - 1)) * 100);
 
   return (
@@ -85,8 +89,8 @@ export function OrderStatusTracker({
             >
               {steps.map((step, idx) => {
                 const Icon = STATUS_ICONS[step.id] || Clock;
-                const isDone = idx < activeIndex;
-                const isActive = idx === activeIndex;
+                const isDone = isCompleted || idx < activeIndex;
+                const isActive = !isCompleted && idx === activeIndex;
                 return (
                   <li key={step.id} className="flex flex-col items-center text-center">
                     <motion.div
@@ -96,7 +100,9 @@ export function OrderStatusTracker({
                       }}
                       transition={{ type: "spring", stiffness: 420, damping: 24 }}
                       className={`relative z-10 flex h-10 w-10 items-center justify-center rounded-full border-2 transition-colors ${
-                        isActive
+                        isCompleted && idx === steps.length - 1
+                          ? "border-emerald-600 bg-emerald-600 text-white shadow-md shadow-emerald-600/25"
+                          : isActive
                           ? "border-[#E97824] bg-[#E97824] text-white shadow-lg shadow-[#E97824]/35"
                           : isDone
                           ? "border-[#C6A267] bg-[#171717] text-[#C6A267] dark:bg-[#C6A267] dark:text-[#171717]"
@@ -119,7 +125,9 @@ export function OrderStatusTracker({
                     </motion.div>
                     <p
                       className={`mt-2.5 text-[11px] font-semibold leading-tight ${
-                        isActive
+                        isCompleted && idx === steps.length - 1
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : isActive
                           ? "text-[#E97824]"
                           : isDone
                           ? "text-[#171717] dark:text-[#F8F3EA]"
@@ -138,8 +146,8 @@ export function OrderStatusTracker({
           <ol className="space-y-3 sm:hidden">
             {steps.map((step, idx) => {
               const Icon = STATUS_ICONS[step.id] || Clock;
-              const isDone = idx < activeIndex;
-              const isActive = idx === activeIndex;
+              const isDone = isCompleted || idx < activeIndex;
+              const isActive = !isCompleted && idx === activeIndex;
               return (
                 <li key={step.id} className="flex items-start gap-3">
                   <div className="relative flex flex-col items-center">
@@ -147,7 +155,9 @@ export function OrderStatusTracker({
                       initial={false}
                       animate={{ scale: isActive ? 1.08 : 1 }}
                       className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 ${
-                        isActive
+                        isCompleted && idx === steps.length - 1
+                          ? "border-emerald-600 bg-emerald-600 text-white shadow-md shadow-emerald-600/25"
+                          : isActive
                           ? "border-[#E97824] bg-[#E97824] text-white shadow-md shadow-[#E97824]/30"
                           : isDone
                           ? "border-[#C6A267] bg-[#171717] text-[#C6A267] dark:bg-[#C6A267] dark:text-[#171717]"
@@ -159,7 +169,7 @@ export function OrderStatusTracker({
                     {idx < steps.length - 1 && (
                       <div
                         className={`mt-1 h-4 w-0.5 rounded-full ${
-                          idx < activeIndex
+                          isCompleted || idx < activeIndex
                             ? "bg-[#C6A267]"
                             : "bg-[#171717]/12 dark:bg-[#F8F3EA]/12"
                         }`}
@@ -169,7 +179,9 @@ export function OrderStatusTracker({
                   <div className="pt-1.5">
                     <p
                       className={`text-sm font-semibold leading-none ${
-                        isActive
+                        isCompleted && idx === steps.length - 1
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : isActive
                           ? "text-[#E97824]"
                           : isDone
                           ? "text-[#171717] dark:text-[#F8F3EA]"
@@ -178,9 +190,11 @@ export function OrderStatusTracker({
                     >
                       {step.label}
                     </p>
-                    {isActive && (
+                    {(isActive || (isCompleted && idx === steps.length - 1)) && (
                       <p className="mt-1 text-xs text-[#655c52] dark:text-[#a89f93]">
-                        {step.description}
+                        {isTest
+                          ? "Simulated test lifecycle stage (no real food or kitchen dispatch)."
+                          : step.description}
                       </p>
                     )}
                   </div>

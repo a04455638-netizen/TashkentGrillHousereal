@@ -73,6 +73,146 @@ export function getCustomerNotificationTemplate(eventType, locale = "en", params
   const orderNum = params.orderNumber || "";
   const amount = params.amountFormatted || "";
   const reason = params.reason ? `\n${params.reason}` : "";
+  const isTest = Boolean(params.isTest);
+
+  // Strict simulated TEST notification templates — never claim real food is being prepared or ready for pickup
+  if (isTest) {
+    const testTemplates = {
+      en: {
+        receipt_received: {
+          title: "Test Receipt Received",
+          body: `Simulated test receipt received for order #${orderNum} (${amount}). No real payment occurred.`,
+        },
+        payment_under_review: {
+          title: "Test Payment Under Review",
+          body: `Simulated payment for test order #${orderNum} is awaiting admin review. No real money is involved.`,
+        },
+        payment_approved: {
+          title: "Simulated Payment Approved",
+          body: `Test payment approved for #${orderNum} (${amount}). No real funds were charged and this order will NOT enter the real kitchen.`,
+        },
+        payment_rejected: {
+          title: "Test Payment Rejected",
+          body: `Test payment for #${orderNum} was rejected (simulation).${reason}\nYou may upload another test receipt.`,
+        },
+        recheck_requested: {
+          title: "Test Payment Recheck Requested",
+          body: `Recheck simulated for test order #${orderNum}. No real bank transfer is needed.`,
+        },
+        order_accepted: {
+          title: "Simulated Order Accepted",
+          body: `Test order #${orderNum} marked ACCEPTED (simulation only — NOT sent to the real kitchen).`,
+        },
+        preparing: {
+          title: "Simulated Status: Preparing",
+          body: `Test order #${orderNum} moved to PREPARING (simulation only — NO real food is being prepared).`,
+        },
+        ready: {
+          title: "Simulated Status: Ready for Pickup",
+          body: `Test order #${orderNum} moved to READY FOR PICKUP (simulation only — NO real order is waiting for pickup).`,
+        },
+        completed: {
+          title: "Simulated Order Completed",
+          body: `Test order #${orderNum} lifecycle COMPLETED (simulation only — no real food or payment occurred).`,
+        },
+        cancelled: {
+          title: "Test Order Cancelled",
+          body: `Test order #${orderNum} has been cancelled (simulation).${reason}`,
+        },
+      },
+      uz: {
+        receipt_received: {
+          title: "Test chek qabul qilindi",
+          body: `#${orderNum} test buyurtma (${amount}) uchun simulyatsiya cheki qabul qilindi. Haqiqiy toʻlov amalga oshirilmadi.`,
+        },
+        payment_under_review: {
+          title: "Test toʻlov tekshirilmoqda",
+          body: `#${orderNum} test buyurtma toʻlovi admin tekshiruvini kutmoqda. Haqiqiy pul yechilmagan.`,
+        },
+        payment_approved: {
+          title: "Simulyatsiya toʻlov tasdiqlandi",
+          body: `#${orderNum} (${amount}) test toʻlovi tasdiqlandi. Haqiqiy mablagʻ olinmadi va buyurtma haqiqiy oshxonaga YUBORILMAYDI.`,
+        },
+        payment_rejected: {
+          title: "Test toʻlov rad etildi",
+          body: `#${orderNum} test buyurtma toʻlovi rad etildi (simulyatsiya).${reason}\nYangi test chek yuklashingiz mumkin.`,
+        },
+        recheck_requested: {
+          title: "Test toʻlovni qayta tekshirish",
+          body: `#${orderNum} test buyurtma uchun qayta tekshirish simulyatsiya qilindi. Haqiqiy bank oʻtkazmasi kerak emas.`,
+        },
+        order_accepted: {
+          title: "Simulyatsiya: Buyurtma qabul qilindi",
+          body: `#${orderNum} test buyurtma QABUL QILINDI (faqat simulyatsiya — haqiqiy oshxonaga yuborilmadi).`,
+        },
+        preparing: {
+          title: "Simulyatsiya: Tayyorlanmoqda",
+          body: `#${orderNum} test buyurtma TAYYORLANMOQDA holatiga oʻtdi (faqat simulyatsiya — haqiqiy taom tayyorlanmayapti).`,
+        },
+        ready: {
+          title: "Simulyatsiya: Olib ketishga tayyor",
+          body: `#${orderNum} test buyurtma OLIB KETISHGA TAYYOR holatiga oʻtdi (faqat simulyatsiya — haqiqiy buyurtma olib ketish uchun tayyor emas).`,
+        },
+        completed: {
+          title: "Simulyatsiya: Buyurtma yakunlandi",
+          body: `#${orderNum} test buyurtma sikli YAKUNLANDI (faqat simulyatsiya — haqiqiy toʻlov va taom boʻlmadi).`,
+        },
+        cancelled: {
+          title: "Test buyurtma bekor qilindi",
+          body: `#${orderNum} test buyurtma bekor qilindi (simulyatsiya).${reason}`,
+        },
+      },
+      ru: {
+        receipt_received: {
+          title: "Тестовый чек получен",
+          body: `Получен тестовый чек для заказа #${orderNum} (${amount}). Реальная оплата не производилась.`,
+        },
+        payment_under_review: {
+          title: "Тестовый платёж проверяется",
+          body: `Тестовая оплата заказа #${orderNum} ожидает проверки администратором. Реальные деньги не списывались.`,
+        },
+        payment_approved: {
+          title: "Симуляция оплаты подтверждена",
+          body: `Тестовая оплата заказа #${orderNum} (${amount}) подтверждена. Деньги не списаны, заказ НЕ передаётся на реальную кухню.`,
+        },
+        payment_rejected: {
+          title: "Тестовая оплата отклонена",
+          body: `Тестовая оплата заказа #${orderNum} отклонена (симуляция).${reason}\nВы можете загрузить новый тестовый чек.`,
+        },
+        recheck_requested: {
+          title: "Симуляция повторной проверки",
+          body: `Для тестового заказа #${orderNum} запрошена повторная проверка (симуляция). Реальный банковский перевод не требуется.`,
+        },
+        order_accepted: {
+          title: "Симуляция: Заказ принят",
+          body: `Тестовый заказ #${orderNum} переведён в статус ПРИНЯТ (только симуляция — на реальную кухню НЕ передан).`,
+        },
+        preparing: {
+          title: "Симуляция: Заказ готовится",
+          body: `Тестовый заказ #${orderNum} переведён в статус ГОТОВИТСЯ (только симуляция — реальная еда НЕ готовится).`,
+        },
+        ready: {
+          title: "Симуляция: Готов к выдаче",
+          body: `Тестовый заказ #${orderNum} переведён в статус ГОТОВ К ВЫДАЧЕ (только симуляция — реальный заказ НЕ ожидает самовывоза).`,
+        },
+        completed: {
+          title: "Симуляция: Заказ завершён",
+          body: `Тестовый заказ #${orderNum} ЗАВЕРШЁН (только симуляция — реальной оплаты и еды не было).`,
+        },
+        cancelled: {
+          title: "Тестовый заказ отменён",
+          body: `Тестовый заказ #${orderNum} отменён (симуляция).${reason}`,
+        },
+      },
+    };
+    return (
+      testTemplates[loc]?.[eventType] ||
+      testTemplates.en[eventType] || {
+        title: "Test Order Update",
+        body: `Simulated update for test order #${orderNum}.`,
+      }
+    );
+  }
 
   const templates = {
     en: {
