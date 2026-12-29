@@ -127,14 +127,20 @@ export function PaymentClient({ orderId }) {
     document.addEventListener("visibilitychange", onVisibility);
     window.addEventListener("focus", onFocus);
 
-    const supabase = createBrowserSupabaseClient();
-    const channel = supabase
-      ? supabase
-          .channel(`payment-live-${orderId}`)
-          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "payments" }, () => fetchOrderFromDb(true))
-          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders" }, () => fetchOrderFromDb(true))
-          .subscribe()
-      : null;
+    let supabase = null;
+    let channel = null;
+    try {
+      supabase = createBrowserSupabaseClient();
+      channel = supabase
+        ? supabase
+            .channel(`payment-live-${orderId}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
+            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "payments" }, () => fetchOrderFromDb(true))
+            .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders" }, () => fetchOrderFromDb(true))
+            .subscribe()
+        : null;
+    } catch {
+      channel = null;
+    }
 
     return () => {
       window.clearInterval(timer);

@@ -122,16 +122,28 @@ export function AdminOrdersClient({ role }) {
 
   useEffect(() => {
     loadOrders();
-    const supabase = createBrowserSupabaseClient();
-    if (!supabase) return;
-    const channel = supabase
-      .channel("admin-orders-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => {
-        loadOrders(true);
-      })
-      .subscribe();
+    let supabase = null;
+    let channel = null;
+    try {
+      supabase = createBrowserSupabaseClient();
+      if (!supabase) return;
+      channel = supabase
+        .channel(`admin-orders-rt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, () => {
+          loadOrders(true);
+        })
+        .subscribe();
+    } catch {
+      channel = null;
+    }
     return () => {
-      supabase.removeChannel(channel);
+      if (supabase && channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          // Safe cleanup
+        }
+      }
     };
   }, [loadOrders]);
 

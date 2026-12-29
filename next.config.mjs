@@ -52,6 +52,14 @@ const nextConfig = {
         ],
       },
       {
+        source: "/cart",
+        headers: [
+          ...securityHeaders,
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
+          { key: "Cache-Control", value: "no-store, no-cache, must-revalidate, max-age=0" },
+        ],
+      },
+      {
         source: "/checkout",
         headers: [
           ...securityHeaders,

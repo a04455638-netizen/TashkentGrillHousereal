@@ -85,16 +85,28 @@ export function AdminPaymentsLiveClient({ role }) {
 
   useEffect(() => {
     loadPayments();
-    const supabase = createBrowserSupabaseClient();
-    if (!supabase) return;
-    const channel = supabase
-      .channel("admin-payments-realtime")
-      .on("postgres_changes", { event: "*", schema: "public", table: "payments" }, () => {
-        loadPayments();
-      })
-      .subscribe();
+    let supabase = null;
+    let channel = null;
+    try {
+      supabase = createBrowserSupabaseClient();
+      if (!supabase) return;
+      channel = supabase
+        .channel(`admin-payments-rt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
+        .on("postgres_changes", { event: "*", schema: "public", table: "payments" }, () => {
+          loadPayments();
+        })
+        .subscribe();
+    } catch {
+      channel = null;
+    }
     return () => {
-      supabase.removeChannel(channel);
+      if (supabase && channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          // Safe cleanup
+        }
+      }
     };
   }, [loadPayments]);
 

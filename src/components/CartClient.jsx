@@ -29,6 +29,24 @@ import {
   formatUSD,
 } from "@/lib/format";
 
+const DISABLED_CHECKOUT_LABELS = {
+  paused: {
+    en: "Ordering Temporarily Paused",
+    ru: "Приём заказов временно приостановлен",
+    uz: "Buyurtmalar vaqtincha to‘xtatilgan",
+  },
+  closed: {
+    en: "Restaurant Currently Closed",
+    ru: "Ресторан сейчас закрыт",
+    uz: "Restoran hozir yopiq",
+  },
+  pickup_disabled: {
+    en: "Pickup Temporarily Unavailable",
+    ru: "Самовывоз временно недоступен",
+    uz: "Olib ketish vaqtincha mavjud emas",
+  },
+};
+
 export function CartClient() {
   const hydrated = useHasHydrated();
   const items = useCartStore((state) => state.items);
@@ -39,7 +57,7 @@ export function CartClient() {
   const clearCart = useCartStore((state) => state.clearCart);
   const { haptic } = useTelegram();
   const { showToast } = useToast();
-  const { messages } = useLanguage();
+  const { locale, messages } = useLanguage();
   const { availability } = useOrderingAvailability();
 
   const [editingKey, setEditingKey] = useState(null);
@@ -81,6 +99,11 @@ export function CartClient() {
   if (items.length === 0) {
     return (
       <div className="mx-auto max-w-2xl px-4 py-16 text-center sm:py-24">
+        {!availability.canOrder && (
+          <div className="mb-8 text-left">
+            <OrderingPausedBanner availability={availability} />
+          </div>
+        )}
         <div className="mx-auto flex h-18 w-18 items-center justify-center rounded-full border border-[#C6A267]/35 bg-[#C6A267]/12 text-[#E97824]">
           <ShoppingBag className="h-8 w-8" />
         </div>
@@ -339,7 +362,11 @@ export function CartClient() {
                 aria-disabled="true"
                 className="inline-flex h-13 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-[#171717]/15 px-6 text-sm font-semibold text-[#756b60] dark:bg-[#F8F3EA]/12 dark:text-[#9e9589]"
               >
-                <span>Ordering Temporarily Paused</span>
+                <span>
+                  {DISABLED_CHECKOUT_LABELS[availability.reason || "paused"]?.[
+                    String(locale || "en").toLowerCase().slice(0, 2)
+                  ] || DISABLED_CHECKOUT_LABELS.paused.en}
+                </span>
               </button>
             )}
 

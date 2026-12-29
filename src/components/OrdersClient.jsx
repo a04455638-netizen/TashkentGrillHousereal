@@ -143,23 +143,29 @@ export function OrdersClient() {
       // Safe fallback for older Telegram clients
     }
 
-    // Supabase Realtime live status sync
-    const supabase = createBrowserSupabaseClient();
-    const channel = supabase
-      ? supabase
-          .channel("customer-orders-live")
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "orders" },
-            () => fetchLiveOrders({ silent: true })
-          )
-          .on(
-            "postgres_changes",
-            { event: "*", schema: "public", table: "payments" },
-            () => fetchLiveOrders({ silent: true })
-          )
-          .subscribe()
-      : null;
+    // Supabase Realtime live status sync (unique channel name avoids StrictMode/multi-mount collisions)
+    let supabase = null;
+    let channel = null;
+    try {
+      supabase = createBrowserSupabaseClient();
+      channel = supabase
+        ? supabase
+            .channel(`customer-orders-live-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`)
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "orders" },
+              () => fetchLiveOrders({ silent: true })
+            )
+            .on(
+              "postgres_changes",
+              { event: "*", schema: "public", table: "payments" },
+              () => fetchLiveOrders({ silent: true })
+            )
+            .subscribe()
+        : null;
+    } catch {
+      channel = null;
+    }
 
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
