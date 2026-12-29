@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { clampQuantity, isValidUSPhone, isValidUSZip } from "@/lib/format";
+import { clampQuantity, isValidUSPhone } from "@/lib/format";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
 import { validateTelegramInitData } from "@/lib/telegramAuth";
@@ -27,11 +27,16 @@ export async function POST(request) {
 
   try {
     const body = await request.json();
-    const fulfillmentType =
-      body?.fulfillmentType === "delivery" ? "delivery" : "pickup";
+    const requestedFulfillment = String(body?.fulfillmentType || "pickup").trim().toLowerCase();
+    if (requestedFulfillment && requestedFulfillment !== "pickup") {
+      return NextResponse.json(
+        { ok: false, error: "Pickup only. Delivery service is not available." },
+        { status: 400 }
+      );
+    }
+    const fulfillmentType = "pickup";
     const contactName = String(body?.contact?.fullName || "").trim();
     const contactPhone = String(body?.contact?.phone || "").trim();
-    const deliveryAddress = body?.deliveryAddress || null;
     const requestedTime = body?.requestedTime ? String(body.requestedTime).trim() : null;
     const notes = body?.notes ? String(body.notes).trim().slice(0, 300) : null;
     const idempotencyKey = body?.idempotencyKey
@@ -50,19 +55,6 @@ export async function POST(request) {
         { ok: false, error: "Valid 10-digit US phone number is required." },
         { status: 400 }
       );
-    }
-
-    if (fulfillmentType === "delivery") {
-      if (
-        !deliveryAddress?.street?.trim() ||
-        !deliveryAddress?.city?.trim() ||
-        !isValidUSZip(deliveryAddress?.zip)
-      ) {
-        return NextResponse.json(
-          { ok: false, error: "Valid US delivery address and ZIP code are required." },
-          { status: 400 }
-        );
-      }
     }
 
     const rawItems = Array.isArray(body?.items) ? body.items : [];
@@ -136,7 +128,7 @@ export async function POST(request) {
       p_fulfillment_type: fulfillmentType,
       p_contact_name: contactName,
       p_contact_phone: contactPhone,
-      p_delivery_address: fulfillmentType === "delivery" ? deliveryAddress : null,
+      p_delivery_address: null,
       p_requested_time: requestedTime,
       p_notes: notes,
       p_items: sanitizedItems,

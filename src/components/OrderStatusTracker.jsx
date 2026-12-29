@@ -6,7 +6,6 @@ import {
   CheckCircle2,
   ChefHat,
   PackageCheck,
-  Truck,
   Sparkles,
   XCircle,
 } from "lucide-react";
@@ -17,7 +16,6 @@ const STATUS_ICONS = {
   accepted: CheckCircle2,
   preparing: ChefHat,
   ready: PackageCheck,
-  out_for_delivery: Truck,
   completed: Sparkles,
   cancelled: XCircle,
 };
@@ -33,12 +31,8 @@ export function OrderStatusTracker({
 }) {
   const isCancelled = status === "cancelled";
 
-  // Build active linear track (include Out for Delivery only for Delivery orders)
-  const steps = ORDER_STATUSES.filter((entry) => {
-    if (entry.id === "cancelled") return false;
-    if (entry.deliveryOnly && fulfillmentType !== "delivery") return false;
-    return true;
-  });
+  // Linear pickup-only track: Payment Pending -> Payment Approved -> Preparing -> Ready for Pickup -> Completed
+  const steps = ORDER_STATUSES.filter((entry) => entry.id !== "cancelled");
 
   const activeIndex = isCancelled
     ? -1

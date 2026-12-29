@@ -8,7 +8,6 @@ import {
   BellOff,
   Printer,
   Clock,
-  MapPin,
   Phone,
   ClipboardList,
   ShieldCheck,
@@ -22,10 +21,9 @@ const ORDER_TABS = [
   { id: "all", label: "All" },
   { id: "awaiting_payment", label: "Awaiting Payment" },
   { id: "pending_verification", label: "Pending Verification" },
-  { id: "accepted", label: "Accepted" },
+  { id: "accepted", label: "Payment Approved" },
   { id: "preparing", label: "Preparing" },
-  { id: "ready", label: "Ready" },
-  { id: "out_for_delivery", label: "Out for Delivery" },
+  { id: "ready", label: "Ready for Pickup" },
   { id: "completed", label: "Completed" },
   { id: "cancelled", label: "Cancelled" },
 ];
@@ -43,15 +41,9 @@ function getNextActions(order, role) {
   }
   const actions = [];
   if (order.status === "accepted") actions.push({ status: "preparing", label: "Start Preparing" });
-  if (order.status === "preparing") actions.push({ status: "ready", label: "Mark Ready" });
-  if (order.status === "ready" && order.fulfillment_type === "pickup") {
+  if (order.status === "preparing") actions.push({ status: "ready", label: "Ready for Pickup" });
+  if (order.status === "ready") {
     actions.push({ status: "completed", label: "Complete Pickup" });
-  }
-  if (order.status === "ready" && order.fulfillment_type === "delivery") {
-    actions.push({ status: "out_for_delivery", label: "Out for Delivery" });
-  }
-  if (order.status === "out_for_delivery") {
-    actions.push({ status: "completed", label: "Mark Delivered" });
   }
   if (role !== "kitchen" && ["accepted", "preparing", "ready"].includes(order.status)) {
     actions.push({ status: "cancelled", label: "Cancel", danger: true });
@@ -279,11 +271,6 @@ export function AdminOrdersClient({ role }) {
                       {order.contact_phone && (
                         <span className="inline-flex items-center gap-1">
                           <Phone className="h-3 w-3 text-[#C6A267]" /> {order.contact_phone}
-                        </span>
-                      )}
-                      {order.fulfillment_type === "delivery" && order.delivery_address && (
-                        <span className="inline-flex items-center gap-1">
-                          <MapPin className="h-3 w-3 text-[#C6A267]" /> {order.delivery_address}
                         </span>
                       )}
                     </div>

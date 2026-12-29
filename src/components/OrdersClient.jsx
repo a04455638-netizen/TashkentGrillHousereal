@@ -8,7 +8,6 @@ import {
   Trash2,
   AlertTriangle,
   Store,
-  Truck,
   Clock,
 } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
@@ -140,13 +139,9 @@ export function OrdersClient() {
                       </span>
                     </div>
                     <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655c52] dark:text-[#a89f93]">
-                      <span className="inline-flex items-center gap-1 capitalize">
-                        {order.fulfillmentType === "delivery" ? (
-                          <Truck className="h-3.5 w-3.5 text-[#C6A267]" />
-                        ) : (
-                          <Store className="h-3.5 w-3.5 text-[#C6A267]" />
-                        )}
-                        {order.fulfillmentType}
+                      <span className="inline-flex items-center gap-1">
+                        <Store className="h-3.5 w-3.5 text-[#C6A267]" />
+                        Pickup
                       </span>
                       <span className="inline-flex items-center gap-1">
                         <Clock className="h-3.5 w-3.5 text-[#C6A267]" />
@@ -262,27 +257,8 @@ export function OrdersClient() {
                       <span className="font-semibold">Phone:</span>{" "}
                       {order.contact?.phone}
                     </p>
-                    {order.deliveryAddress && (
-                      <p>
-                        <span className="font-semibold">Delivery:</span>{" "}
-                        {order.deliveryAddress.street}
-                        {order.deliveryAddress.apartment
-                          ? `, ${order.deliveryAddress.apartment}`
-                          : ""}
-                        , {order.deliveryAddress.city},{" "}
-                        {order.deliveryAddress.state}{" "}
-                        {order.deliveryAddress.zip}
-                      </p>
-                    )}
-                    {order.notes && (
-                      <p>
-                        <span className="font-semibold">Order notes:</span>{" "}
-                        {order.notes}
-                      </p>
-                    )}
                     <p className="text-[11px] text-[#756b60]">
-                      Taxes, tips &amp; delivery charges TBD (not calculated in
-                      demo).
+                      Pickup at 1995 Springbrook Square Dr, #107, Naperville, IL.
                     </p>
                   </div>
                 </div>

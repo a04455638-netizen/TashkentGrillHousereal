@@ -501,7 +501,7 @@ export async function POST(request) {
         .from("orders")
         .select("id, order_number, status, fulfillment_type, total_cents")
         .eq("payment_status", "APPROVED")
-        .in("status", ["accepted", "preparing", "ready", "out_for_delivery"])
+        .in("status", ["accepted", "preparing", "ready"])
         .order("created_at", { ascending: true })
         .limit(10);
 

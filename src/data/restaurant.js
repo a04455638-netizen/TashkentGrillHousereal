@@ -24,17 +24,15 @@ export const RESTAURANT_INFO = {
   currency: "USD",
   defaultLocale: "en",
   supportedLocales: ["en", "uz", "ru"],
-  phase: 4,
   // Unconfirmed fields intentionally left null (do not invent)
   hours: null,
   phone: null,
   email: null,
   taxRate: null,
-  deliveryFeeCents: null,
   minimumOrderCents: null,
   tipsEnabled: false,
   /**
-   * Configurable ordering settings (mirrored to Supabase `restaurant_settings` in Phase 5).
+   * Pickup-only ordering configuration.
    * Unconfirmed payment methods remain disabled until approved by the restaurant.
    */
   ordering: {
@@ -46,28 +44,13 @@ export const RESTAURANT_INFO = {
         label: "Pickup",
         description: "Pick up at 1995 Springbrook Square Dr, #107, Naperville, IL.",
       },
-      delivery: {
-        id: "delivery",
-        enabled: true,
-        label: "Delivery",
-        description: "Local delivery address preview (fees & radius TBD).",
-      },
     },
     payments: [
       {
         id: "pay_at_pickup",
         label: "Pay at Pickup",
-        description: "Payment confirmation pending — demo preview only.",
+        description: "Payment confirmation pending — unavailable yet.",
         availableFor: ["pickup"],
-        enabled: false,
-        confirmed: false,
-        statusLabel: "Pending confirmation",
-      },
-      {
-        id: "cash_on_delivery",
-        label: "Cash on Delivery",
-        description: "Payment confirmation pending — demo preview only.",
-        availableFor: ["delivery"],
         enabled: false,
         confirmed: false,
         statusLabel: "Pending confirmation",
@@ -75,8 +58,8 @@ export const RESTAURANT_INFO = {
       {
         id: "online_payment",
         label: "Online Payment",
-        description: "Not connected yet — will enable with payment gateway.",
-        availableFor: ["pickup", "delivery"],
+        description: "Not connected yet — will enable when approved.",
+        availableFor: ["pickup"],
         enabled: false,
         confirmed: false,
         statusLabel: "Coming soon",
@@ -88,38 +71,32 @@ export const RESTAURANT_INFO = {
 export const ORDER_STATUSES = [
   {
     id: "pending",
-    label: "Pending",
-    description: "Demo order created locally and awaiting confirmation.",
+    label: "Payment Pending",
+    description: "Order created and awaiting payment verification.",
   },
   {
     id: "accepted",
-    label: "Accepted",
-    description: "Kitchen acknowledged the order (simulated).",
+    label: "Payment Approved",
+    description: "Payment confirmed and order sent to our kitchen.",
   },
   {
     id: "preparing",
     label: "Preparing",
-    description: "Dishes are being cooked fresh (simulated).",
+    description: "Dishes are being cooked fresh by our kitchen.",
   },
   {
     id: "ready",
-    label: "Ready",
-    description: "Packed and ready for pickup or handoff (simulated).",
-  },
-  {
-    id: "out_for_delivery",
-    label: "Out for Delivery",
-    description: "Courier is en route to the address (simulated).",
-    deliveryOnly: true,
+    label: "Ready for Pickup",
+    description: "Packed and ready for pickup at 1995 Springbrook Square Dr, #107.",
   },
   {
     id: "completed",
     label: "Completed",
-    description: "Order fulfilled (simulated).",
+    description: "Order picked up and completed.",
   },
   {
     id: "cancelled",
     label: "Cancelled",
-    description: "Order was cancelled (simulated).",
+    description: "Order was cancelled.",
   },
 ];

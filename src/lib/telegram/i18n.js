@@ -15,7 +15,7 @@ export const BOT_TEXT = {
   en: {
     welcomeTitle: "Welcome to Tashkent Grill House!",
     welcomeBody:
-      "Authentic Uzbek cuisine & Josper charcoal grill in Naperville, IL.\n\n1995 Springbrook Square Dr, #107\nOrder fresh pickup or delivery right inside Telegram.",
+      "Authentic Uzbek cuisine & Josper charcoal grill in Naperville, IL.\n\n1995 Springbrook Square Dr, #107\nOrder fresh pickup right inside Telegram.",
     btnOpenMenu: "🍽 Open Menu",
     btnMyOrders: "🧾 My Orders",
     btnContact: "📍 Contact Restaurant",
@@ -105,15 +105,8 @@ export function getCustomerNotificationTemplate(eventType, locale = "en", params
         body: `Our kitchen is now preparing order ${orderNum}!`,
       },
       ready: {
-        title: params.fulfillmentType === "delivery" ? "Order Ready for Dispatch" : "Ready for Pickup",
-        body:
-          params.fulfillmentType === "delivery"
-            ? `Order ${orderNum} is packed and ready for delivery.`
-            : `Order ${orderNum} is hot and ready for pickup!`,
-      },
-      out_for_delivery: {
-        title: "Out for Delivery",
-        body: `Order ${orderNum} is on the way to you!`,
+        title: "Ready for Pickup",
+        body: `Order ${orderNum} is hot and ready for pickup at 1995 Springbrook Square Dr, #107!`,
       },
       completed: {
         title: "Order Completed",
@@ -154,15 +147,8 @@ export function getCustomerNotificationTemplate(eventType, locale = "en", params
         body: `${orderNum} buyurtmangiz oshxonada tayyorlanmoqda!`,
       },
       ready: {
-        title: params.fulfillmentType === "delivery" ? "Yetkazishga tayyor" : "Olib ketishga tayyor",
-        body:
-          params.fulfillmentType === "delivery"
-            ? `${orderNum} buyurtmangiz yetkazish uchun tayyor.`
-            : `${orderNum} buyurtmangiz olib ketishga tayyor!`,
-      },
-      out_for_delivery: {
-        title: "Yoʻlda",
-        body: `${orderNum} buyurtmangiz sizga yetkazilmoqda!`,
+        title: "Olib ketishga tayyor",
+        body: `${orderNum} buyurtmangiz issiq va olib ketishga tayyor! Manzil: 1995 Springbrook Square Dr, #107.`,
       },
       completed: {
         title: "Buyurtma yakunlandi",
@@ -203,15 +189,8 @@ export function getCustomerNotificationTemplate(eventType, locale = "en", params
         body: `Наша кухня готовит заказ ${orderNum}!`,
       },
       ready: {
-        title: params.fulfillmentType === "delivery" ? "Заказ готов к отправке" : "Заказ готов к выдаче",
-        body:
-          params.fulfillmentType === "delivery"
-            ? `Заказ ${orderNum} собран и готов к доставке.`
-            : `Заказ ${orderNum} готов к самовывозу!`,
-      },
-      out_for_delivery: {
-        title: "В пути",
-        body: `Заказ ${orderNum} уже едет к вам!`,
+        title: "Заказ готов к выдаче",
+        body: `Заказ ${orderNum} готов к самовывозу по адресу: 1995 Springbrook Square Dr, #107!`,
       },
       completed: {
         title: "Заказ завершён",

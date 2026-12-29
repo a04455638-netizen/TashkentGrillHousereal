@@ -19,7 +19,7 @@ export function buildFormattedAdminReceiptCaption({
       ? items.map((i) => `${i.quantity}x ${i.product_name_snapshot || i.name}`).join("\n")
       : "(See order record)";
 
-  const method = fulfillmentType === "delivery" ? "Delivery" : "Pickup";
+  const method = "Pickup";
 
   return [
     `NEW PAYMENT RECEIVED FOR REVIEW`,

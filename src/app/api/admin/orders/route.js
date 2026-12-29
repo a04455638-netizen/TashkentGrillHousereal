@@ -50,7 +50,14 @@ export async function PATCH(request) {
     return NextResponse.json({ ok: false, error: "Order not found." }, { status: 404 });
   }
 
-  const kitchenStages = ["accepted", "preparing", "ready", "out_for_delivery", "completed"];
+  if (nextStatus === "out_for_delivery") {
+    return NextResponse.json(
+      { ok: false, error: "Pickup only. Delivery statuses are disabled." },
+      { status: 400 }
+    );
+  }
+
+  const kitchenStages = ["accepted", "preparing", "ready", "completed"];
   if (nextStatus && kitchenStages.includes(nextStatus) && order.payment_status !== "APPROVED") {
     return NextResponse.json(
       { ok: false, error: "Only approved paid orders can enter kitchen fulfillment." },
@@ -62,9 +69,7 @@ export async function PATCH(request) {
     const allowed =
       (order.status === "accepted" && nextStatus === "preparing") ||
       (order.status === "preparing" && nextStatus === "ready") ||
-      (order.status === "ready" && order.fulfillment_type === "pickup" && nextStatus === "completed") ||
-      (order.status === "ready" && order.fulfillment_type === "delivery" && nextStatus === "out_for_delivery") ||
-      (order.status === "out_for_delivery" && order.fulfillment_type === "delivery" && nextStatus === "completed");
+      (order.status === "ready" && nextStatus === "completed");
     if (!allowed) {
       return NextResponse.json(
         { ok: false, error: `Kitchen role cannot transition ${order.status} -> ${nextStatus}.` },

@@ -64,7 +64,7 @@ export default async function AdminDashboardPage() {
       .reduce((s, p) => s + (p.amount_cents || 0), 0),
     pendingPayments: allPayments.filter((p) => p.status === "PENDING_REVIEW").length,
     activeOrders: allOrders.filter((o) =>
-      ["accepted", "preparing", "ready", "out_for_delivery"].includes(o.status)
+      ["accepted", "preparing", "ready"].includes(o.status)
     ).length,
     completedOrders: allOrders.filter((o) => o.status === "completed").length,
     cancelledOrders: allOrders.filter((o) => o.status === "cancelled").length,

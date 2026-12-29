@@ -1,12 +1,11 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   Store,
-  Truck,
   MapPin,
   ArrowLeft,
   Clock,
@@ -26,18 +25,9 @@ import {
   formatUSD,
   formatUSPhone,
   isValidUSPhone,
-  isValidUSZip,
 } from "@/lib/format";
 import { buildDemoOrderSummary } from "@/lib/orderService";
 import { RESTAURANT_INFO } from "@/data/restaurant";
-
-const US_STATES = [
-  "IL", "AL", "AK", "AZ", "AR", "CA", "CO", "CT", "DE", "FL", "GA", "HI",
-  "ID", "IN", "IA", "KS", "KY", "LA", "ME", "MD", "MA", "MI", "MN", "MS",
-  "MO", "MT", "NE", "NV", "NH", "NJ", "NM", "NY", "NC", "ND", "OH", "OK",
-  "OR", "PA", "RI", "SC", "SD", "TN", "TX", "UT", "VT", "VA", "WA", "WV",
-  "WI", "WY", "DC",
-];
 
 function getPaymentIcon(id) {
   if (id === "online_payment") return CreditCard;
@@ -52,24 +42,10 @@ export function CheckoutClient() {
   const createDemoOrder = useOrdersStore((state) => state.createDemoOrder);
   const { user: tgUser, haptic } = useTelegram();
 
-  const fulfillmentConfig = RESTAURANT_INFO.ordering.fulfillment;
-  const enabledFulfillments = useMemo(
-    () => Object.values(fulfillmentConfig).filter((entry) => entry.enabled),
-    [fulfillmentConfig]
-  );
-
-  const [fulfillment, setFulfillment] = useState(
-    enabledFulfillments[0]?.id || "pickup"
-  );
   const [fullName, setFullName] = useState(
     tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : ""
   );
   const [phone, setPhone] = useState("");
-  const [street, setStreet] = useState("");
-  const [apartment, setApartment] = useState("");
-  const [city, setCity] = useState("Naperville");
-  const [stateCode, setStateCode] = useState("IL");
-  const [zip, setZip] = useState("");
   const [requestedTimeMode, setRequestedTimeMode] = useState("asap");
   const [requestedDate, setRequestedDate] = useState("");
   const [requestedTime, setRequestedTime] = useState("");
@@ -86,9 +62,7 @@ export function CheckoutClient() {
 
   const subtotalCents = calculateSubtotalCents(items);
   const subtotalLabel = formatUSD(subtotalCents) || "$0.00";
-  const paymentOptions = RESTAURANT_INFO.ordering.payments.filter((option) =>
-    option.availableFor.includes(fulfillment)
-  );
+  const paymentOptions = RESTAURANT_INFO.ordering.payments;
 
   if (items.length === 0) {
     return (
@@ -100,7 +74,7 @@ export function CheckoutClient() {
           Nothing to check out yet
         </h1>
         <p className="mt-2 text-sm text-[#655c52] dark:text-[#a89f93]">
-          Add verified priced dishes from the menu before previewing checkout.
+          Add verified priced dishes from the menu before checking out.
         </p>
         <Link
           href="/menu"
@@ -120,20 +94,9 @@ export function CheckoutClient() {
     if (!isValidUSPhone(phone)) {
       nextErrors.phone = "Enter a valid 10-digit US phone number.";
     }
-    if (fulfillment === "delivery") {
-      if (!street.trim()) {
-        nextErrors.street = "Enter a valid US street address.";
-      }
-      if (!city.trim()) {
-        nextErrors.city = "Enter a city.";
-      }
-      if (!isValidUSZip(zip)) {
-        nextErrors.zip = "Enter a valid 5-digit US ZIP code.";
-      }
-    }
     if (requestedTimeMode === "scheduled") {
       if (!requestedDate || !requestedTime) {
-        nextErrors.requestedTime = "Select both a date and time, or choose ASAP.";
+        nextErrors.requestedTime = "Select both a pickup date and time, or choose ASAP.";
       }
     }
     setErrors(nextErrors);
@@ -149,34 +112,24 @@ export function CheckoutClient() {
 
     const requestedLabel =
       requestedTimeMode === "asap"
-        ? "ASAP (demo preview)"
+        ? "ASAP Pickup"
         : `${requestedDate} at ${requestedTime}`;
 
     const summary = buildDemoOrderSummary({
       items,
-      fulfillmentType: fulfillment,
       contact: {
         fullName: fullName.trim(),
         phone: formatUSPhone(phone),
       },
-      deliveryAddress:
-        fulfillment === "delivery"
-          ? {
-              street: street.trim(),
-              apartment: apartment.trim(),
-              city: city.trim(),
-              state: stateCode,
-              zip: zip.trim(),
-            }
-          : null,
       notes,
     });
 
     const saved = createDemoOrder({
       ...summary,
+      fulfillmentType: "pickup",
       requestedTime: requestedLabel,
       paymentMethod: "manual_bank_transfer_demo",
-      paymentStatusLabel: "Awaiting manual transfer receipt (demo)",
+      paymentStatusLabel: "Awaiting manual transfer receipt",
     });
 
     haptic("success");
@@ -194,7 +147,7 @@ export function CheckoutClient() {
         <span>Back to Bag</span>
       </Link>
 
-      {/* Prominent Demo Banner */}
+      {/* Pickup Notice Banner */}
       <div
         role="alert"
         className="mt-4 flex items-start gap-3 rounded-3xl border border-[#E97824]/45 bg-[#E97824]/10 p-4 text-[#171717] dark:bg-[#E97824]/14 dark:text-[#F8F3EA] sm:p-5"
@@ -202,18 +155,18 @@ export function CheckoutClient() {
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#E97824]" />
         <div>
           <p className="text-sm font-bold">
-            Demo Checkout Only — No Real Order or Payment Is Processed
+            Pickup Only — Manual Transfer Verification
           </p>
           <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
-            Until Supabase and payment confirmation are enabled, submitting this
-            form creates a local demo order so you can preview the animated order
-            status tracker. No kitchen dispatch or charges occur.
+            All orders are prepared fresh for in-store pickup at our Naperville
+            location. After creating your order, you&apos;ll upload proof of payment
+            for verification before our kitchen begins preparing it.
           </p>
         </div>
       </div>
 
       <h1 className="mt-6 font-serif text-4xl font-semibold tracking-tight text-[#171717] dark:text-[#F8F3EA]">
-        Demo Checkout
+        Pickup Checkout
       </h1>
 
       <form
@@ -222,57 +175,30 @@ export function CheckoutClient() {
         className="mt-6 grid gap-8 lg:grid-cols-12"
       >
         <div className="space-y-6 lg:col-span-7">
-          {/* 1. Fulfillment Method */}
+          {/* 1. Pickup Location (Automatically Selected) */}
           <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-              1 · Fulfillment Method
-            </h2>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              {enabledFulfillments.map((option) => {
-                const Icon = option.id === "delivery" ? Truck : Store;
-                const active = fulfillment === option.id;
-                return (
-                  <button
-                    key={option.id}
-                    type="button"
-                    onClick={() => {
-                      haptic("selection");
-                      setFulfillment(option.id);
-                      setErrors((prev) => ({ ...prev, street: null, zip: null, city: null }));
-                    }}
-                    aria-pressed={active}
-                    className={`flex items-center justify-center gap-2 rounded-2xl border px-4 py-3.5 text-sm font-semibold transition-all ${
-                      active
-                        ? "border-[#E97824] bg-[#E97824]/10 text-[#E97824]"
-                        : "border-[#171717]/12 text-[#4e473f] hover:border-[#C6A267]/50 dark:border-[#F8F3EA]/12 dark:text-[#d4cbc0]"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    <span>{option.label}</span>
-                  </button>
-                );
-              })}
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
+                1 · Pickup Location
+              </h2>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E97824]/12 px-3 py-1 text-[11px] font-bold text-[#E97824]">
+                <Store className="h-3.5 w-3.5" />
+                Pickup Only
+              </span>
             </div>
 
-            {fulfillment === "pickup" ? (
-              <div className="mt-4 flex items-start gap-2.5 rounded-2xl bg-[#F8F3EA] p-3.5 text-xs text-[#4e473f] dark:bg-[#171717] dark:text-[#d4cbc0]">
-                <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#E97824]" />
-                <div>
-                  <p className="font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                    {RESTAURANT_INFO.name}
-                  </p>
-                  <p className="mt-0.5">{RESTAURANT_INFO.address.formatted}</p>
-                </div>
+            <div className="mt-4 flex items-start gap-3 rounded-2xl bg-[#F8F3EA] p-4 text-xs text-[#4e473f] dark:bg-[#171717] dark:text-[#d4cbc0]">
+              <MapPin className="mt-0.5 h-5 w-5 shrink-0 text-[#E97824]" />
+              <div>
+                <p className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">
+                  {RESTAURANT_INFO.name}
+                </p>
+                <p className="mt-1 text-sm">{RESTAURANT_INFO.address.formatted}</p>
               </div>
-            ) : (
-              <p className="mt-3 text-xs text-[#756b60] dark:text-[#9e9589]">
-                Delivery area, minimum order, and delivery fee are not yet
-                configured (no invented fees are added).
-              </p>
-            )}
+            </div>
           </section>
 
-          {/* 2. Customer Contact & US Address */}
+          {/* 2. Customer Contact Details */}
           <section className="space-y-4 rounded-3xl border border-[#171717]/10 bg-white p-5 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
             <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
               2 · Contact Details
@@ -322,125 +248,12 @@ export function CheckoutClient() {
                 )}
               </div>
             </div>
-
-            {fulfillment === "delivery" && (
-              <div className="space-y-4 border-t border-[#171717]/10 pt-4 dark:border-[#F8F3EA]/10">
-                <p className="text-xs font-semibold uppercase tracking-[0.14em] text-[#C6A267]">
-                  US Delivery Address
-                </p>
-
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div className="sm:col-span-2">
-                    <label
-                      htmlFor="checkout-street"
-                      className="mb-1.5 block text-xs font-semibold text-[#171717] dark:text-[#F8F3EA]"
-                    >
-                      Street Address *
-                    </label>
-                    <input
-                      id="checkout-street"
-                      type="text"
-                      autoComplete="street-address"
-                      value={street}
-                      onChange={(e) => setStreet(e.target.value)}
-                      placeholder="1234 Springbrook Dr"
-                      className="h-11 w-full rounded-xl border border-[#171717]/12 bg-[#F8F3EA]/50 px-3.5 text-sm text-[#171717] focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
-                    />
-                    {errors.street && (
-                      <p className="mt-1 text-xs text-[#E97824]">{errors.street}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="checkout-apt"
-                      className="mb-1.5 block text-xs font-semibold text-[#171717] dark:text-[#F8F3EA]"
-                    >
-                      Apt / Suite #
-                    </label>
-                    <input
-                      id="checkout-apt"
-                      type="text"
-                      value={apartment}
-                      onChange={(e) => setApartment(e.target.value)}
-                      placeholder="Apt 2B"
-                      className="h-11 w-full rounded-xl border border-[#171717]/12 bg-[#F8F3EA]/50 px-3.5 text-sm text-[#171717] focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
-                    />
-                  </div>
-                </div>
-
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div>
-                    <label
-                      htmlFor="checkout-city"
-                      className="mb-1.5 block text-xs font-semibold text-[#171717] dark:text-[#F8F3EA]"
-                    >
-                      City *
-                    </label>
-                    <input
-                      id="checkout-city"
-                      type="text"
-                      value={city}
-                      onChange={(e) => setCity(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-[#171717]/12 bg-[#F8F3EA]/50 px-3.5 text-sm text-[#171717] focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
-                    />
-                    {errors.city && (
-                      <p className="mt-1 text-xs text-[#E97824]">{errors.city}</p>
-                    )}
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="checkout-state"
-                      className="mb-1.5 block text-xs font-semibold text-[#171717] dark:text-[#F8F3EA]"
-                    >
-                      State *
-                    </label>
-                    <select
-                      id="checkout-state"
-                      value={stateCode}
-                      onChange={(e) => setStateCode(e.target.value)}
-                      className="h-11 w-full rounded-xl border border-[#171717]/12 bg-[#F8F3EA]/50 px-3 text-sm text-[#171717] focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
-                    >
-                      {US_STATES.map((st) => (
-                        <option key={st} value={st}>
-                          {st}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label
-                      htmlFor="checkout-zip"
-                      className="mb-1.5 block text-xs font-semibold text-[#171717] dark:text-[#F8F3EA]"
-                    >
-                      ZIP Code *
-                    </label>
-                    <input
-                      id="checkout-zip"
-                      type="text"
-                      inputMode="numeric"
-                      value={zip}
-                      onChange={(e) =>
-                        setZip(e.target.value.replace(/[^\d-]/g, "").slice(0, 10))
-                      }
-                      placeholder="60564"
-                      className="h-11 w-full rounded-xl border border-[#171717]/12 bg-[#F8F3EA]/50 px-3.5 text-sm text-[#171717] focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
-                    />
-                    {errors.zip && (
-                      <p className="mt-1 text-xs text-[#E97824]">{errors.zip}</p>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
           </section>
 
-          {/* 3. Requested Time & Order Notes */}
+          {/* 3. Pickup Time & Order Notes */}
           <section className="space-y-4 rounded-3xl border border-[#171717]/10 bg-white p-5 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
             <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-              3 · Requested {fulfillment === "delivery" ? "Delivery" : "Pickup"} Time &amp; Notes
+              3 · Requested Pickup Time &amp; Notes
             </h2>
 
             <div className="grid grid-cols-2 gap-3">
@@ -455,7 +268,7 @@ export function CheckoutClient() {
                 }`}
               >
                 <Clock className="h-4 w-4" />
-                <span>ASAP (Demo)</span>
+                <span>ASAP Pickup</span>
               </button>
               <button
                 type="button"
@@ -468,7 +281,7 @@ export function CheckoutClient() {
                 }`}
               >
                 <Clock className="h-4 w-4" />
-                <span>Choose Time</span>
+                <span>Choose Pickup Time</span>
               </button>
             </div>
 
@@ -479,7 +292,7 @@ export function CheckoutClient() {
                     htmlFor="checkout-date"
                     className="mb-1.5 block text-xs font-semibold text-[#171717] dark:text-[#F8F3EA]"
                   >
-                    Requested Date *
+                    Pickup Date *
                   </label>
                   <input
                     id="checkout-date"
@@ -494,7 +307,7 @@ export function CheckoutClient() {
                     htmlFor="checkout-time"
                     className="mb-1.5 block text-xs font-semibold text-[#171717] dark:text-[#F8F3EA]"
                   >
-                    Requested Time *
+                    Pickup Time *
                   </label>
                   <input
                     id="checkout-time"
@@ -512,11 +325,6 @@ export function CheckoutClient() {
               </div>
             )}
 
-            <p className="text-[11px] text-[#756b60] dark:text-[#9e9589]">
-              Official operating hours are awaiting confirmation and are not
-              enforced in demo mode.
-            </p>
-
             <div>
               <label
                 htmlFor="checkout-notes"
@@ -531,20 +339,20 @@ export function CheckoutClient() {
                 maxLength={300}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Utensils, gate code, or handoff notes..."
+                placeholder="Utensils, allergies, or pickup notes..."
                 className="w-full rounded-xl border border-[#171717]/12 bg-[#F8F3EA]/50 p-3 text-sm text-[#171717] focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
               />
             </div>
           </section>
 
-          {/* 4. Configurable Payment Methods (All Disabled Until Confirmed) */}
+          {/* 4. Payment Method */}
           <section className="space-y-3 rounded-3xl border border-[#171717]/10 bg-white p-5 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
                 4 · Payment Method
               </h2>
               <span className="inline-flex items-center gap-1 rounded-full bg-[#171717]/6 px-2.5 py-0.5 text-[10px] font-semibold text-[#756b60] dark:bg-[#F8F3EA]/8 dark:text-[#a89f93]">
-                <Lock className="h-3 w-3" /> Demo Locked
+                <Lock className="h-3 w-3" /> Manual Verification
               </span>
             </div>
 
@@ -630,10 +438,18 @@ export function CheckoutClient() {
               </div>
               <div className="flex items-center justify-between text-xs">
                 <span className="text-[#756b60] dark:text-[#9e9589]">
-                  Taxes, tips &amp; delivery charges
+                  Fulfillment
+                </span>
+                <span className="font-semibold text-[#171717] dark:text-[#F8F3EA]">
+                  Pickup Only
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="text-[#756b60] dark:text-[#9e9589]">
+                  Taxes &amp; fees
                 </span>
                 <span className="font-medium text-[#C6A267]">
-                  TBD (not calculated)
+                  Confirmed at restaurant
                 </span>
               </div>
             </div>
@@ -645,10 +461,6 @@ export function CheckoutClient() {
               <span>Create Order &amp; Continue to Payment</span>
               <ArrowRight className="h-4 w-4" />
             </button>
-
-            <p className="text-center text-[11px] leading-relaxed text-[#756b60] dark:text-[#9e9589]">
-              Demo mode only. No real order is sent and no payment is charged.
-            </p>
           </div>
         </aside>
       </form>

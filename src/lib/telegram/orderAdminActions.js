@@ -4,14 +4,12 @@ import { sendCustomerNotification } from "@/lib/telegram/notifications";
 const VALID_TRANSITIONS = {
   accepted: ["preparing", "cancelled"],
   preparing: ["ready", "cancelled"],
-  ready: ["completed", "out_for_delivery", "cancelled"],
-  out_for_delivery: ["completed", "cancelled"],
+  ready: ["completed", "cancelled"],
 };
 
 /**
- * Shared order status transition helper used by Bot 2 and Web Admin Panel.
- * Enforces paid-only kitchen gate, valid state transitions, and blocks
- * delivery-only states for pickup orders.
+ * Shared pickup-only order status transition helper used by Bot 2 and Web Admin.
+ * Flow: accepted -> preparing -> ready -> completed.
  */
 export async function advanceOrderStatus({
   orderId,
@@ -20,6 +18,10 @@ export async function advanceOrderStatus({
   actorType = "admin_telegram", // "admin_web" | "admin_telegram"
   allowCancel = true,
 }) {
+  if (nextStatus === "out_for_delivery") {
+    return { ok: false, error: "Pickup only. Delivery statuses are disabled." };
+  }
+
   const admin = createAdminSupabaseClient();
   if (!admin) return { ok: false, error: "Supabase unavailable." };
 
@@ -33,17 +35,9 @@ export async function advanceOrderStatus({
     return { ok: false, error: "Order not found." };
   }
 
-  const kitchenStages = ["accepted", "preparing", "ready", "out_for_delivery", "completed"];
+  const kitchenStages = ["accepted", "preparing", "ready", "completed"];
   if (kitchenStages.includes(nextStatus) && order.payment_status !== "APPROVED") {
     return { ok: false, error: "Only approved paid orders can enter fulfillment." };
-  }
-
-  if (nextStatus === "out_for_delivery" && order.fulfillment_type !== "delivery") {
-    return { ok: false, error: "Pickup orders cannot be marked Out for Delivery." };
-  }
-
-  if (nextStatus === "completed" && order.status === "ready" && order.fulfillment_type === "delivery") {
-    return { ok: false, error: "Delivery orders must go Out for Delivery first." };
   }
 
   const allowed = VALID_TRANSITIONS[order.status] || [];

@@ -169,10 +169,10 @@ export async function syncAdminTelegramReceiptMessage({
 }
 
 /**
- * Build valid order management buttons for Bot 2 after payment approval.
- * Strictly hides delivery actions on pickup orders.
+ * Build valid pickup-only order management buttons for Bot 2 after payment approval.
+ * Flow: accepted -> preparing -> ready (Ready for Pickup) -> completed.
  */
-export function buildOrderActionKeyboard({ orderId, status, fulfillmentType }) {
+export function buildOrderActionKeyboard({ orderId, status }) {
   if (status === "completed" || status === "cancelled") {
     return { inline_keyboard: [] };
   }
@@ -181,16 +181,9 @@ export function buildOrderActionKeyboard({ orderId, status, fulfillmentType }) {
     rows.push([{ text: "👨‍🍳 Preparing", callback_data: `ord:preparing:${orderId}` }]);
   }
   if (status === "preparing") {
-    rows.push([{ text: "✅ Ready", callback_data: `ord:ready:${orderId}` }]);
+    rows.push([{ text: "✅ Ready for Pickup", callback_data: `ord:ready:${orderId}` }]);
   }
   if (status === "ready") {
-    if (fulfillmentType === "delivery") {
-      rows.push([{ text: "🚗 Out for Delivery", callback_data: `ord:out_for_delivery:${orderId}` }]);
-    } else {
-      rows.push([{ text: "📦 Completed", callback_data: `ord:completed:${orderId}` }]);
-    }
-  }
-  if (status === "out_for_delivery" && fulfillmentType === "delivery") {
     rows.push([{ text: "📦 Completed", callback_data: `ord:completed:${orderId}` }]);
   }
   return { inline_keyboard: rows };

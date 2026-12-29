@@ -392,7 +392,6 @@ export const useOrdersStore = create(
           "accepted",
           "preparing",
           "ready",
-          "out_for_delivery",
           "completed",
         ];
         if (

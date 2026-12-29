@@ -15,8 +15,6 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
 
   const [fulfillment, setFulfillment] = useState({
     pickupEnabled: initialSettings?.fulfillment?.pickupEnabled ?? true,
-    deliveryEnabled: initialSettings?.fulfillment?.deliveryEnabled ?? false,
-    deliveryFeeUsd: initialSettings?.fulfillment?.deliveryFeeUsd ?? "",
     minOrderUsd: initialSettings?.fulfillment?.minOrderUsd ?? "",
     taxRatePercent: initialSettings?.fulfillment?.taxRatePercent ?? "",
   });
@@ -126,14 +124,14 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
         </button>
       </section>
 
-      {/* Fulfillment, Fees & Tax (Never invent values!) */}
+      {/* Pickup, Fees & Tax (Never invent values!) */}
       <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-        <h2 className="font-serif text-xl font-semibold">Pickup, Delivery, Fees & Tax</h2>
+        <h2 className="font-serif text-xl font-semibold">Pickup, Minimum Order &amp; Tax</h2>
         <p className="mt-1 text-xs text-[#756b60]">
-          Leave fees, minimum order, or tax blank until officially confirmed.
+          Pickup only — no delivery service is offered. Leave fields blank until officially confirmed.
         </p>
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
           <label className="flex items-center gap-2.5 rounded-xl border border-[#171717]/12 p-3 text-sm font-medium dark:border-[#F8F3EA]/12">
             <input
               type="checkbox"
@@ -143,29 +141,6 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
             />
             Pickup Enabled
           </label>
-          <label className="flex items-center gap-2.5 rounded-xl border border-[#171717]/12 p-3 text-sm font-medium dark:border-[#F8F3EA]/12">
-            <input
-              type="checkbox"
-              checked={fulfillment.deliveryEnabled}
-              onChange={(e) => setFulfillment({ ...fulfillment, deliveryEnabled: e.target.checked })}
-              className="h-4 w-4 accent-[#E97824]"
-            />
-            Delivery Enabled
-          </label>
-          <div className="hidden lg:block" />
-
-          <div>
-            <label className="text-xs font-semibold">Delivery Fee (USD)</label>
-            <input
-              type="number"
-              step="0.01"
-              min="0"
-              placeholder="Unconfigured"
-              value={fulfillment.deliveryFeeUsd}
-              onChange={(e) => setFulfillment({ ...fulfillment, deliveryFeeUsd: e.target.value })}
-              className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
-            />
-          </div>
           <div>
             <label className="text-xs font-semibold">Minimum Order (USD)</label>
             <input
@@ -195,10 +170,10 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
         <button
           type="button"
           disabled={saving}
-          onClick={() => saveRestaurantSetting("fulfillment", fulfillment, "Fulfillment & fee settings saved.")}
+          onClick={() => saveRestaurantSetting("fulfillment", fulfillment, "Pickup settings saved.")}
           className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#171717] px-5 py-2.5 text-xs font-bold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#E97824]"
         >
-          <Save className="h-3.5 w-3.5" /> Save Fulfillment Settings
+          <Save className="h-3.5 w-3.5" /> Save Pickup Settings
         </button>
       </section>
 

@@ -1,11 +1,10 @@
 "use client";
 
-import { BarChart3, TrendingUp, ShoppingBag, Truck } from "lucide-react";
+import { BarChart3, TrendingUp, ShoppingBag } from "lucide-react";
 import { formatUSD } from "@/lib/format";
 
 export function AdminAnalyticsClient({ summary, dailySeries, statusCounts, fulfillmentCounts, topDishes }) {
   const maxDaily = Math.max(100, ...dailySeries.map((d) => d.cents));
-  const totalFulfillment = Math.max(1, fulfillmentCounts.pickup + fulfillmentCounts.delivery);
 
   return (
     <div className="space-y-6">
@@ -61,32 +60,12 @@ export function AdminAnalyticsClient({ summary, dailySeries, statusCounts, fulfi
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Fulfillment & Status */}
         <section className="space-y-4 rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-          <h2 className="font-serif text-2xl font-semibold">Fulfillment Split</h2>
-          <div className="space-y-3">
-            <div>
-              <div className="flex justify-between text-xs font-semibold">
-                <span className="inline-flex items-center gap-1.5"><ShoppingBag className="h-3.5 w-3.5 text-[#E97824]" /> Pickup</span>
-                <span>{fulfillmentCounts.pickup}</span>
-              </div>
-              <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-[#F8F3EA] dark:bg-[#171717]">
-                <div
-                  className="h-full rounded-full bg-[#E97824]"
-                  style={{ width: `${Math.round((fulfillmentCounts.pickup / totalFulfillment) * 100)}%` }}
-                />
-              </div>
-            </div>
-            <div>
-              <div className="flex justify-between text-xs font-semibold">
-                <span className="inline-flex items-center gap-1.5"><Truck className="h-3.5 w-3.5 text-[#C6A267]" /> Delivery</span>
-                <span>{fulfillmentCounts.delivery}</span>
-              </div>
-              <div className="mt-1 h-2.5 overflow-hidden rounded-full bg-[#F8F3EA] dark:bg-[#171717]">
-                <div
-                  className="h-full rounded-full bg-[#C6A267]"
-                  style={{ width: `${Math.round((fulfillmentCounts.delivery / totalFulfillment) * 100)}%` }}
-                />
-              </div>
-            </div>
+          <h2 className="font-serif text-2xl font-semibold">Fulfillment</h2>
+          <div className="flex items-center justify-between rounded-2xl bg-[#F8F3EA]/70 px-4 py-3 text-sm font-semibold dark:bg-[#171717]">
+            <span className="inline-flex items-center gap-2">
+              <ShoppingBag className="h-4 w-4 text-[#E97824]" /> Pickup Only
+            </span>
+            <span className="tabular-nums">{fulfillmentCounts.pickup} orders</span>
           </div>
 
           <div className="border-t border-[#171717]/10 pt-4 dark:border-[#F8F3EA]/10">

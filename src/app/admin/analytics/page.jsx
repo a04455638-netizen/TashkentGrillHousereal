@@ -39,11 +39,10 @@ export default async function AdminAnalyticsPage() {
   }
 
   const statusCounts = {};
-  const fulfillmentCounts = { pickup: 0, delivery: 0 };
+  const fulfillmentCounts = { pickup: 0 };
   for (const o of allOrders) {
     statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
-    if (o.fulfillment_type === "delivery") fulfillmentCounts.delivery += 1;
-    else fulfillmentCounts.pickup += 1;
+    fulfillmentCounts.pickup += 1;
   }
 
   const dishTotals = {};
