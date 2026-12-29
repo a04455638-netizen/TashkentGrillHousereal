@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Plus, Minus, Clock, Star, Leaf, Flame } from "lucide-react";
+import { Plus, Minus, Clock, Star, Leaf, Flame, Ban } from "lucide-react";
 import { motion } from "motion/react";
 import { ProductImage } from "@/components/ProductImage";
 import { formatUSD } from "@/lib/format";
@@ -9,6 +9,7 @@ import { useCartStore } from "@/stores/cartStore";
 import { useHasHydrated } from "@/hooks/useHasHydrated";
 import { useToast } from "@/components/ToastProvider";
 import { useTelegram } from "@/components/TelegramProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function ProductCard({ item, categoryName = null, priority = false }) {
   const hydrated = useHasHydrated();
@@ -23,9 +24,12 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
 
   const { showToast } = useToast();
   const { haptic } = useTelegram();
+  const { messages } = useLanguage();
 
   const formattedPrice = formatUSD(item.priceCents);
-  const isOrderable = item.priceVerified && item.isAvailable && formattedPrice !== null;
+  const isPricePending = !item.priceVerified || formattedPrice === null;
+  const isSoldOut = !isPricePending && !item.isAvailable;
+  const isOrderable = !isPricePending && item.isAvailable;
   const activeQty = hydrated ? qtyInCart : 0;
 
   const handleQuickAdd = (event) => {
@@ -33,7 +37,10 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
     event.stopPropagation();
     if (!isOrderable) {
       haptic("warning");
-      showToast("Price confirmation pending for this item.", "info");
+      showToast(
+        isSoldOut ? messages.common.soldOutToast : "Price confirmation pending for this item.",
+        "info"
+      );
       return;
     }
     const result = addItem(item, 1, "");
@@ -76,7 +83,11 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
             categoryId={item.categoryId}
             imageSource={item.imageSource}
             priority={priority}
-            className="group-hover:scale-105"
+            className={
+              isSoldOut
+                ? "opacity-55 grayscale-[25%] transition-all"
+                : "group-hover:scale-105"
+            }
           />
           {item.isHit && isOrderable && (
             <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#171717]/82 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#C6A267] backdrop-blur-md ring-1 ring-[#C6A267]/45">
@@ -89,7 +100,13 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
               Signature
             </span>
           )}
-          {!isOrderable && (
+          {isSoldOut && (
+            <span className="absolute left-2 top-2 inline-flex max-w-[calc(100%-16px)] items-center gap-1 whitespace-nowrap rounded-full bg-red-600/92 px-2 py-0.5 text-[9px] font-bold uppercase tracking-[0.06em] text-white shadow-sm backdrop-blur-md ring-1 ring-white/25 min-[360px]:left-3 min-[360px]:top-3 min-[360px]:px-2.5 min-[360px]:py-1 min-[360px]:text-[10px]">
+              <Ban className="h-2.5 w-2.5 shrink-0 min-[360px]:h-3 min-[360px]:w-3" />
+              <span className="truncate">{messages.common.soldOut}</span>
+            </span>
+          )}
+          {isPricePending && (
             <span className="absolute left-2 top-2 inline-flex max-w-[calc(100%-16px)] items-center gap-1 whitespace-nowrap rounded-full bg-[#171717]/88 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-[#F8F3EA] backdrop-blur-md ring-1 ring-[#F8F3EA]/20 min-[360px]:left-3 min-[360px]:top-3 min-[360px]:px-2.5 min-[360px]:py-1 min-[360px]:text-[10px]">
               <Clock className="h-2.5 w-2.5 shrink-0 text-[#C6A267] min-[360px]:h-3 min-[360px]:w-3" />
               <span className="truncate">Pending</span>
@@ -128,13 +145,19 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
           </h3>
 
           <div className="mt-auto flex items-center justify-between gap-2 pt-3.5">
-            {isOrderable ? (
-              <span className="text-[15px] font-semibold tracking-tight text-[#171717] dark:text-[#F8F3EA] sm:text-base">
-                {formattedPrice}
+            {isPricePending ? (
+              <span className="text-xs font-medium text-[#756b60] dark:text-[#9e9589]">
+                {messages.common.pricePending}
               </span>
             ) : (
-              <span className="text-xs font-medium text-[#756b60] dark:text-[#9e9589]">
-                Price pending
+              <span
+                className={`text-[15px] font-semibold tracking-tight sm:text-base ${
+                  isSoldOut
+                    ? "text-[#756b60] dark:text-[#9e9589]"
+                    : "text-[#171717] dark:text-[#F8F3EA]"
+                }`}
+              >
+                {formattedPrice}
               </span>
             )}
 
@@ -179,6 +202,8 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
                 aria-label={
                   isOrderable
                     ? `Add ${item.name} to cart`
+                    : isSoldOut
+                    ? `${item.name} — ${messages.common.soldOut}`
                     : `${item.name} unavailable until price is confirmed`
                 }
                 className={
@@ -189,6 +214,8 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
               >
                 {isOrderable ? (
                   <Plus className="h-4 w-4 stroke-[2.5]" />
+                ) : isSoldOut ? (
+                  <Ban className="h-4 w-4 text-red-500/80" />
                 ) : (
                   <Clock className="h-4 w-4" />
                 )}

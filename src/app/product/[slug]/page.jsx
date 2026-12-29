@@ -2,7 +2,8 @@ import { notFound } from "next/navigation";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 import { fetchMenuFromSupabaseOrLocal } from "@/lib/supabase/menuRepository";
 
-export const revalidate = 60;
+export const dynamic = "force-dynamic";
+export const revalidate = 0;
 export const dynamicParams = true;
 
 export async function generateMetadata({ params }) {

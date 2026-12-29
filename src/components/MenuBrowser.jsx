@@ -7,6 +7,7 @@ import { Search, X, UtensilsCrossed, Info } from "lucide-react";
 import { ProductCard } from "@/components/ProductCard";
 import { useTelegram } from "@/components/TelegramProvider";
 import { useLanguage } from "@/components/LanguageProvider";
+import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 
 export function MenuBrowser({ categories, items }) {
   const router = useRouter();
@@ -26,6 +27,43 @@ export function MenuBrowser({ categories, items }) {
       setSelectedCategory(param);
     }
   }, [searchParams, categories]);
+
+  // Live product availability sync (Sold Out / Available / Hidden) across web & Telegram Mini App
+  useEffect(() => {
+    const onRefresh = () => {
+      if (document.visibilityState === "visible") router.refresh();
+    };
+    document.addEventListener("visibilitychange", onRefresh);
+    window.addEventListener("focus", onRefresh);
+
+    let supabase = null;
+    let channel = null;
+    try {
+      supabase = createBrowserSupabaseClient();
+      if (supabase) {
+        channel = supabase
+          .channel(`menu-products-rt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`)
+          .on("postgres_changes", { event: "*", schema: "public", table: "products" }, () => {
+            router.refresh();
+          })
+          .subscribe();
+      }
+    } catch {
+      channel = null;
+    }
+
+    return () => {
+      document.removeEventListener("visibilitychange", onRefresh);
+      window.removeEventListener("focus", onRefresh);
+      if (supabase && channel) {
+        try {
+          supabase.removeChannel(channel);
+        } catch {
+          // Safe cleanup
+        }
+      }
+    };
+  }, [router]);
 
   const categoryMap = useMemo(
     () => Object.fromEntries(categories.map((cat) => [cat.id, cat])),

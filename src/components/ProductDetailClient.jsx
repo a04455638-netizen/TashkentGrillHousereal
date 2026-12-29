@@ -15,6 +15,7 @@ import {
   Star,
   Leaf,
   Flame,
+  Ban,
 } from "lucide-react";
 import { RESTAURANT_INFO } from "@/data/restaurant";
 import { ProductImage } from "@/components/ProductImage";
@@ -22,6 +23,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { useCartStore } from "@/stores/cartStore";
 import { useToast } from "@/components/ToastProvider";
 import { useTelegram } from "@/components/TelegramProvider";
+import { useLanguage } from "@/components/LanguageProvider";
 import {
   calculateLineTotalCents,
   formatUSD,
@@ -32,6 +34,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
   const addItem = useCartStore((state) => state.addItem);
   const { showToast } = useToast();
   const { haptic } = useTelegram();
+  const { messages } = useLanguage();
 
   const gallery =
     Array.isArray(item.gallery) && item.gallery.length > 0
@@ -43,8 +46,9 @@ export function ProductDetailClient({ item, category, relatedItems }) {
   const [justAdded, setJustAdded] = useState(false);
 
   const unitPriceFormatted = formatUSD(item.priceCents);
-  const isOrderable =
-    item.priceVerified && item.isAvailable && unitPriceFormatted !== null;
+  const isPricePending = !item.priceVerified || unitPriceFormatted === null;
+  const isSoldOut = !isPricePending && !item.isAvailable;
+  const isOrderable = !isPricePending && item.isAvailable;
   const lineTotalFormatted = isOrderable
     ? formatUSD(calculateLineTotalCents(item.priceCents, quantity))
     : null;
@@ -101,7 +105,14 @@ export function ProductDetailClient({ item, category, relatedItems }) {
               imageSource={item.imageSource}
               priority
               sizes="(max-width: 1024px) 100vw, 50vw"
+              className={isSoldOut ? "opacity-55 grayscale-[25%]" : ""}
             />
+            {isSoldOut && (
+              <span className="absolute left-4 top-4 inline-flex items-center gap-1.5 rounded-full bg-red-600/92 px-3.5 py-1.5 text-xs font-bold uppercase tracking-[0.12em] text-white shadow-md backdrop-blur-md ring-1 ring-white/25">
+                <Ban className="h-3.5 w-3.5" />
+                {messages.common.soldOut}
+              </span>
+            )}
             {item.isFeatured && isOrderable && (
               <span className="absolute left-4 top-4 rounded-full bg-[#171717]/80 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C6A267] backdrop-blur-md ring-1 ring-[#C6A267]/40">
                 Signature Dish
@@ -162,14 +173,24 @@ export function ProductDetailClient({ item, category, relatedItems }) {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              {isOrderable ? (
-                <span className="text-2xl font-bold tracking-tight text-[#E97824] sm:text-3xl">
-                  {unitPriceFormatted}
-                </span>
-              ) : (
+              {isPricePending ? (
                 <span className="inline-flex items-center gap-2 rounded-full border border-[#C6A267]/40 bg-[#C6A267]/12 px-4 py-1.5 text-sm font-semibold text-[#C6A267]">
                   <Clock className="h-4 w-4" />
-                  Price Pending Confirmation
+                  {messages.common.pricePending}
+                </span>
+              ) : isSoldOut ? (
+                <>
+                  <span className="text-2xl font-bold tracking-tight text-[#756b60] dark:text-[#9e9589] sm:text-3xl">
+                    {unitPriceFormatted}
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-red-500/40 bg-red-500/12 px-3.5 py-1 text-xs font-bold uppercase tracking-[0.12em] text-red-700 dark:text-red-300">
+                    <Ban className="h-3.5 w-3.5" />
+                    {messages.common.soldOut}
+                  </span>
+                </>
+              ) : (
+                <span className="text-2xl font-bold tracking-tight text-[#E97824] sm:text-3xl">
+                  {unitPriceFormatted}
                 </span>
               )}
             </div>
@@ -300,6 +321,30 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                   </Link>
                 </div>
               </>
+            ) : isSoldOut ? (
+              <div className="rounded-2xl border border-red-500/35 bg-red-500/10 p-5">
+                <p className="text-sm font-bold text-red-800 dark:text-red-300">
+                  {messages.common.soldOut}
+                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#d4cbc0]">
+                  {messages.common.soldOutNote}
+                </p>
+                <button
+                  type="button"
+                  disabled
+                  aria-disabled="true"
+                  className="mt-4 inline-flex h-11 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-[#171717]/15 px-5 text-sm font-semibold text-[#756b60] dark:bg-[#F8F3EA]/12 dark:text-[#9e9589]"
+                >
+                  <Ban className="h-4 w-4" />
+                  <span>{messages.common.soldOut}</span>
+                </button>
+                <Link
+                  href="/menu"
+                  className="mt-3 inline-flex h-10 items-center rounded-full bg-[#171717] px-5 text-xs font-semibold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#F8F3EA] dark:text-[#171717]"
+                >
+                  Browse available dishes
+                </Link>
+              </div>
             ) : (
               <div className="rounded-2xl border border-[#C6A267]/35 bg-[#C6A267]/10 p-5">
                 <p className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">

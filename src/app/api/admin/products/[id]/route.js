@@ -40,7 +40,24 @@ export async function PATCH(request, { params }) {
       patch.gallery = body.gallery;
     }
     if (body.is_published !== undefined) patch.is_published = Boolean(body.is_published);
-    if (body.is_available !== undefined) patch.is_available = Boolean(body.is_available);
+    if (body.is_available !== undefined) {
+      const wantAvailable = Boolean(body.is_available);
+      if (wantAvailable && patch.price_verified === undefined) {
+        // Never allow enabling availability on a product whose price is missing/unverified
+        const { data: current } = await admin
+          .from("products")
+          .select("price_cents, price_verified")
+          .eq("id", id)
+          .maybeSingle();
+        if (!current || !current.price_verified || current.price_cents === null) {
+          return NextResponse.json(
+            { ok: false, error: "Set a verified price before marking this product available." },
+            { status: 400 }
+          );
+        }
+      }
+      patch.is_available = patch.price_verified === false ? false : wantAvailable;
+    }
     if (body.is_featured !== undefined) patch.is_featured = Boolean(body.is_featured);
     if (body.is_hit !== undefined) patch.is_hit = Boolean(body.is_hit);
     if (body.is_popular !== undefined) patch.is_hit = Boolean(body.is_popular);
@@ -60,6 +77,8 @@ export async function PATCH(request, { params }) {
 
     revalidatePath("/");
     revalidatePath("/menu");
+    revalidatePath("/cart");
+    revalidatePath("/checkout");
     revalidatePath(`/product/${data.slug}`);
 
     return NextResponse.json({ ok: true, product: data });

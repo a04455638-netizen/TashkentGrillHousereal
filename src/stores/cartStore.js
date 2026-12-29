@@ -59,10 +59,12 @@ export const useCartStore = create(
           !product ||
           !product.id ||
           !product.priceVerified ||
-          !product.isAvailable ||
           typeof product.priceCents !== "number"
         ) {
           return { added: false, reason: "PRICE_PENDING" };
+        }
+        if (!product.isAvailable) {
+          return { added: false, reason: "SOLD_OUT" };
         }
 
         const safeQty = clampQuantity(quantity, 1, 99);
