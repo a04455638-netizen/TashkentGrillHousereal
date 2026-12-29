@@ -7,6 +7,11 @@ import { validateTelegramInitData } from "@/lib/telegramAuth";
 import { checkRateLimit } from "@/lib/security/rateLimit";
 import { safePublicError } from "@/lib/security/errors";
 import { getPaymentTestModeConfig, isAuthorizedTester } from "@/lib/testMode";
+import { getServerOrderingAvailability } from "@/lib/availabilityServer";
+import {
+  getAvailabilityBlockedMessage,
+  parseAvailabilityErrorReason,
+} from "@/lib/availability";
 
 /**
  * Server-Side Atomic Pickup Order Creation API (LIVE Supabase ONLY).
@@ -92,6 +97,21 @@ export async function POST(request) {
     }
 
     const admin = createAdminSupabaseClient();
+
+    // Enforce global ordering availability for BOTH real and test orders BEFORE creating anything
+    const availability = await getServerOrderingAvailability();
+    const locale = String(body?.locale || "en").toLowerCase().slice(0, 2);
+    if (!availability.canOrder) {
+      return NextResponse.json(
+        {
+          ok: false,
+          code: availability.reason || "paused",
+          error: getAvailabilityBlockedMessage(availability.reason || "paused", locale),
+          availability,
+        },
+        { status: 409 }
+      );
+    }
 
     // Verify Telegram Mini App identity server-side (never trust unverified client IDs)
     let telegramUser = null;
@@ -180,6 +200,17 @@ export async function POST(request) {
     });
 
     if (error || !data?.order_id || !data?.order_number) {
+      const availReason = parseAvailabilityErrorReason(error?.message);
+      if (availReason) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: availReason,
+            error: getAvailabilityBlockedMessage(availReason, locale),
+          },
+          { status: 409 }
+        );
+      }
       const missingRpcOrExt = error?.code === "42883" || error?.code === "PGRST202";
       return NextResponse.json(
         {

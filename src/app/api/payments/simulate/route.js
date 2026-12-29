@@ -14,6 +14,11 @@ import {
   getPaymentTestModeConfig,
   isAuthorizedTester,
 } from "@/lib/testMode";
+import { getServerOrderingAvailability } from "@/lib/availabilityServer";
+import {
+  getAvailabilityBlockedMessage,
+  parseAvailabilityErrorReason,
+} from "@/lib/availability";
 
 /**
  * TEST PAYMENT MODE — Simulate a pickup order + watermarked test receipt
@@ -114,8 +119,22 @@ export async function POST(request) {
       orderRow = existing;
     }
 
-    // Create a brand new isolated TEST pickup order
+    // Create a brand new isolated TEST pickup order (blocked when paused/closed/pickup disabled!)
     if (!orderRow) {
+      const availability = await getServerOrderingAvailability();
+      const locale = String(body?.locale || "en").toLowerCase().slice(0, 2);
+      if (!availability.canOrder) {
+        return NextResponse.json(
+          {
+            ok: false,
+            code: availability.reason || "paused",
+            error: getAvailabilityBlockedMessage(availability.reason || "paused", locale),
+            availability,
+          },
+          { status: 409 }
+        );
+      }
+
       const contactName = String(body?.contact?.fullName || "").trim();
       const contactPhone = String(body?.contact?.phone || "").trim();
       if (contactName.length < 2) {
@@ -182,6 +201,20 @@ export async function POST(request) {
       });
 
       if (createErr || !created?.order_id) {
+        const availReason = parseAvailabilityErrorReason(createErr?.message);
+        if (availReason) {
+          return NextResponse.json(
+            {
+              ok: false,
+              code: availReason,
+              error: getAvailabilityBlockedMessage(
+                availReason,
+                String(body?.locale || "en").toLowerCase().slice(0, 2)
+              ),
+            },
+            { status: 409 }
+          );
+        }
         const missingRpcOrExt = createErr?.code === "42883" || createErr?.code === "PGRST202";
         return NextResponse.json(
           {

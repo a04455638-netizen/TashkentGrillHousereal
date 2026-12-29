@@ -9,12 +9,17 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
   const [saving, setSaving] = useState(false);
 
   const [orderingStatus, setOrderingStatus] = useState({
-    isOpen: initialSettings?.ordering_status?.isOpen ?? true,
+    isOpen: initialSettings?.ordering_status?.isOpen !== undefined ? Boolean(initialSettings.ordering_status.isOpen) : true,
     paused: Boolean(initialSettings?.ordering_status?.paused),
   });
 
   const [fulfillment, setFulfillment] = useState({
-    pickupEnabled: initialSettings?.fulfillment?.pickupEnabled ?? true,
+    pickupEnabled:
+      initialSettings?.fulfillment?.pickupEnabled !== undefined
+        ? Boolean(initialSettings.fulfillment.pickupEnabled)
+        : initialSettings?.fulfillment?.pickup?.enabled !== undefined
+        ? Boolean(initialSettings.fulfillment.pickup.enabled)
+        : true,
     minOrderUsd: initialSettings?.fulfillment?.minOrderUsd ?? "",
     taxRatePercent: initialSettings?.fulfillment?.taxRatePercent ?? "",
   });

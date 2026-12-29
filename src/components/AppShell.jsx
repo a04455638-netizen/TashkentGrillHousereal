@@ -15,6 +15,8 @@ import {
 import { BrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { NetworkStatusBanner } from "@/components/NetworkStatusBanner";
+import { OrderingPausedBanner } from "@/components/OrderingPausedBanner";
+import { useOrderingAvailability } from "@/hooks/useOrderingAvailability";
 import { useCartStore } from "@/stores/cartStore";
 import { useHasHydrated } from "@/hooks/useHasHydrated";
 import { useTelegram } from "@/components/TelegramProvider";
@@ -37,6 +39,7 @@ export function AppShell({ children }) {
   const items = useCartStore((state) => state.items);
   const { isTelegram } = useTelegram();
   const { locale, setLocale, messages } = useLanguage();
+  const { availability } = useOrderingAvailability();
 
   const cartCount = hydrated ? calculateCartCount(items) : 0;
   const subtotalCents = hydrated ? calculateSubtotalCents(items) : 0;
@@ -65,6 +68,7 @@ export function AppShell({ children }) {
       {/* Sticky Top Header */}
       <header className="safe-top sticky top-0 z-40 border-b border-[#171717]/10 bg-[#F8F3EA]/88 backdrop-blur-xl dark:border-[#F8F3EA]/10 dark:bg-[#171717]/88">
         <NetworkStatusBanner />
+        <OrderingPausedBanner availability={availability} variant="bar" />
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
           <Link
             href="/"

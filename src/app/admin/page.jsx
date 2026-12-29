@@ -17,6 +17,7 @@ export default async function AdminDashboardPage() {
     { data: orderItems },
     { count: customersCount },
     { data: pauseSetting },
+    { data: fulfillmentSetting },
   ] = await Promise.all([
     admin.from("products").select("id, is_available"),
     admin.from("orders").select("*").order("created_at", { ascending: false }).limit(500),
@@ -30,6 +31,7 @@ export default async function AdminDashboardPage() {
       .limit(1000),
     admin.from("customers").select("id", { count: "exact", head: true }),
     admin.from("restaurant_settings").select("value").eq("key", "ordering_status").maybeSingle(),
+    admin.from("restaurant_settings").select("value").eq("key", "fulfillment").maybeSingle(),
   ]);
 
   const allOrders = (orders || []).filter((o) => !o.is_test);
@@ -146,6 +148,17 @@ export default async function AdminDashboardPage() {
         recentPayments={allPayments.slice(0, 6)}
         topDishes={topDishes}
         initialPaused={Boolean(pauseSetting?.value?.paused)}
+        initialOrderingStatus={{
+          isOpen: pauseSetting?.value?.isOpen !== undefined ? Boolean(pauseSetting.value.isOpen) : true,
+          paused: Boolean(pauseSetting?.value?.paused),
+        }}
+        initialPickupEnabled={
+          fulfillmentSetting?.value?.pickupEnabled !== undefined
+            ? Boolean(fulfillmentSetting.value.pickupEnabled)
+            : fulfillmentSetting?.value?.pickup?.enabled !== undefined
+            ? Boolean(fulfillmentSetting.value.pickup.enabled)
+            : true
+        }
         role={session.role}
       />
     </AdminShell>

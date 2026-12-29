@@ -30,6 +30,10 @@ import {
 } from "@/lib/format";
 import { RESTAURANT_INFO } from "@/data/restaurant";
 import { getFreshTelegramInitData } from "@/lib/telegram";
+import { useLanguage } from "@/components/LanguageProvider";
+import { useOrderingAvailability } from "@/hooks/useOrderingAvailability";
+import { OrderingPausedBanner } from "@/components/OrderingPausedBanner";
+import { getAvailabilityBlockedMessage } from "@/lib/availability";
 
 export function CheckoutClient() {
   const router = useRouter();
@@ -38,6 +42,8 @@ export function CheckoutClient() {
   const clearCart = useCartStore((state) => state.clearCart);
   const saveOrderReference = useOrdersStore((state) => state.saveOrderReference);
   const { user: tgUser, initData, isReady: tgReady, haptic } = useTelegram();
+  const { locale } = useLanguage();
+  const { availability, refresh: refreshAvailability } = useOrderingAvailability();
   const { showToast } = useToast();
   const idempotencyRef = useRef(
     `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
@@ -150,6 +156,16 @@ export function CheckoutClient() {
 
     setSubmitting(true);
     try {
+      // Recheck live availability right before creating an order (handles previously opened checkout tabs!)
+      const liveAvail = await refreshAvailability();
+      if (liveAvail && !liveAvail.canOrder) {
+        const msg = getAvailabilityBlockedMessage(liveAvail.reason || "paused", locale);
+        setSubmitError(msg);
+        haptic("error");
+        showToast(msg, "error");
+        return;
+      }
+
       const requestedLabel =
         requestedTimeMode === "asap"
           ? "ASAP Pickup"
@@ -159,6 +175,7 @@ export function CheckoutClient() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          locale,
           idempotencyKey: idempotencyRef.current,
           fulfillmentType: "pickup",
           contact: {
@@ -234,6 +251,15 @@ export function CheckoutClient() {
     }
     setSimulating(true);
     try {
+      const liveAvail = await refreshAvailability();
+      if (liveAvail && !liveAvail.canOrder) {
+        const msg = getAvailabilityBlockedMessage(liveAvail.reason || "paused", locale);
+        setSubmitError(msg);
+        haptic("error");
+        showToast(msg, "error");
+        return;
+      }
+
       const requestedLabel =
         requestedTimeMode === "asap"
           ? "ASAP Pickup"
@@ -243,6 +269,7 @@ export function CheckoutClient() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          locale,
           idempotencyKey: `sim-${idempotencyRef.current}`,
           contact: { fullName: fullName.trim(), phone: formatUSPhone(phone) },
           requestedTime: requestedLabel,
@@ -308,6 +335,13 @@ export function CheckoutClient() {
         <ArrowLeft className="h-3.5 w-3.5" />
         <span>Back to Bag</span>
       </Link>
+
+      {/* Prominent Pause / Closed / Pickup Disabled Banner */}
+      {!availability.canOrder && (
+        <div className="mt-4">
+          <OrderingPausedBanner availability={availability} />
+        </div>
+      )}
 
       {/* Clear TEST MODE Banner */}
       {payMode.testModeEnabled && (
@@ -617,9 +651,9 @@ export function CheckoutClient() {
             {payMode.testModeEnabled && payMode.canSimulate && (
               <button
                 type="button"
-                disabled={simulating || submitting}
+                disabled={simulating || submitting || !availability.canOrder}
                 onClick={handleSimulatePayment}
-                className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full border-2 border-amber-500 bg-amber-500/15 px-6 text-sm font-bold text-amber-900 transition-all hover:bg-amber-500 hover:text-white disabled:opacity-60 dark:text-amber-300 dark:hover:text-[#171717]"
+                className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full border-2 border-amber-500 bg-amber-500/15 px-6 text-sm font-bold text-amber-900 transition-all hover:bg-amber-500 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:text-amber-300 dark:hover:text-[#171717]"
               >
                 {simulating ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
@@ -632,8 +666,8 @@ export function CheckoutClient() {
 
             <button
               type="submit"
-              disabled={submitting || simulating}
-              className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#E97824] px-6 text-sm font-semibold text-white shadow-lg shadow-[#E97824]/25 transition-all hover:bg-[#d46515] active:scale-[0.98] disabled:opacity-60"
+              disabled={submitting || simulating || !availability.canOrder}
+              className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#E97824] px-6 text-sm font-semibold text-white shadow-lg shadow-[#E97824]/25 transition-all hover:bg-[#d46515] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

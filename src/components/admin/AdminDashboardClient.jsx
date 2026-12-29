@@ -20,13 +20,34 @@ import { formatUSD } from "@/lib/format";
 import { formatChicagoDateTime } from "@/lib/admin/timezone";
 import { useAdminLocale } from "@/components/admin/AdminShell";
 import { useToast } from "@/components/ToastProvider";
+import { useOrderingAvailability } from "@/hooks/useOrderingAvailability";
 
-export function AdminDashboardClient({ stats, recentOrders, recentPayments, topDishes, initialPaused, role }) {
+export function AdminDashboardClient({
+  stats,
+  recentOrders,
+  recentPayments,
+  topDishes,
+  initialPaused,
+  initialOrderingStatus,
+  initialPickupEnabled = true,
+  role,
+}) {
   const { t } = useAdminLocale();
   const { showToast } = useToast();
+  const { availability, refresh: refreshAvailability } = useOrderingAvailability();
   const [chartRange, setChartRange] = useState("daily");
-  const [paused, setPaused] = useState(Boolean(initialPaused));
+  const [isOpen, setIsOpen] = useState(
+    initialOrderingStatus?.isOpen !== undefined ? Boolean(initialOrderingStatus.isOpen) : true
+  );
+  const [paused, setPaused] = useState(
+    initialOrderingStatus?.paused !== undefined ? Boolean(initialOrderingStatus.paused) : Boolean(initialPaused)
+  );
+  const [pickupEnabled, setPickupEnabled] = useState(Boolean(initialPickupEnabled));
   const [savingPause, setSavingPause] = useState(false);
+
+  const effectiveIsOpen = availability.loaded ? availability.isOpen : isOpen;
+  const effectivePaused = availability.loaded ? availability.paused : paused;
+  const effectivePickupEnabled = availability.loaded ? availability.pickupEnabled : pickupEnabled;
 
   const series = stats.revenueSeries?.[chartRange] || [];
   const maxVal = Math.max(100, ...series.map((s) => s.valueCents));
@@ -34,6 +55,7 @@ export function AdminDashboardClient({ stats, recentOrders, recentPayments, topD
   const togglePause = async () => {
     setSavingPause(true);
     try {
+      const nextPaused = !effectivePaused;
       const res = await fetch("/api/admin/settings", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -41,7 +63,11 @@ export function AdminDashboardClient({ stats, recentOrders, recentPayments, topD
           target: "restaurant",
           key: "ordering_status",
           is_public: true,
-          value: { paused: !paused, updatedAt: new Date().toISOString() },
+          value: {
+            isOpen: effectiveIsOpen,
+            paused: nextPaused,
+            updatedAt: new Date().toISOString(),
+          },
           description: "Restaurant open/paused ordering state",
         }),
       });
@@ -50,8 +76,11 @@ export function AdminDashboardClient({ stats, recentOrders, recentPayments, topD
         showToast(d.error || "Unable to update ordering status.", "error");
         return;
       }
-      setPaused(!paused);
-      showToast(!paused ? "Ordering paused." : "Ordering resumed.");
+      setIsOpen(effectiveIsOpen);
+      setPaused(nextPaused);
+      setPickupEnabled(effectivePickupEnabled);
+      await refreshAvailability();
+      showToast(nextPaused ? "Ordering paused." : "Ordering resumed.");
     } finally {
       setSavingPause(false);
     }
@@ -86,13 +115,29 @@ export function AdminDashboardClient({ stats, recentOrders, recentPayments, topD
         <div className="flex flex-wrap items-center gap-2.5">
           <span
             className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-bold ${
-              paused
+              !effectiveIsOpen
+                ? "border-red-500/40 bg-red-500/12 text-red-700 dark:text-red-300"
+                : effectivePaused || !effectivePickupEnabled
                 ? "border-amber-500/40 bg-amber-500/12 text-amber-700 dark:text-amber-300"
                 : "border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-400"
             }`}
           >
-            <span className={`h-2 w-2 rounded-full ${paused ? "bg-amber-500" : "bg-emerald-500"}`} />
-            {paused ? "Ordering Paused" : "Open for Orders"}
+            <span
+              className={`h-2 w-2 rounded-full ${
+                !effectiveIsOpen
+                  ? "bg-red-500"
+                  : effectivePaused || !effectivePickupEnabled
+                  ? "bg-amber-500"
+                  : "bg-emerald-500"
+              }`}
+            />
+            {!effectiveIsOpen
+              ? "Restaurant Closed"
+              : effectivePaused
+              ? "Ordering Paused"
+              : !effectivePickupEnabled
+              ? "Pickup Disabled"
+              : "Open for Orders"}
           </span>
 
           <Link
@@ -142,8 +187,8 @@ export function AdminDashboardClient({ stats, recentOrders, recentPayments, topD
             onClick={togglePause}
             className="col-span-2 flex items-center justify-center gap-2 rounded-2xl border border-[#171717]/12 bg-[#171717] px-4 py-3.5 text-xs font-bold text-[#F8F3EA] hover:bg-[#E97824] disabled:opacity-60 sm:col-span-1"
           >
-            {paused ? <PlayCircle className="h-4 w-4" /> : <PauseCircle className="h-4 w-4" />}
-            <span>{paused ? t.quickActions.resumeOrdering : t.quickActions.pauseOrdering}</span>
+            {effectivePaused ? <PlayCircle className="h-4 w-4" /> : <PauseCircle className="h-4 w-4" />}
+            <span>{effectivePaused ? t.quickActions.resumeOrdering : t.quickActions.pauseOrdering}</span>
           </button>
         )}
       </div>

@@ -20,6 +20,8 @@ import { useHasHydrated } from "@/hooks/useHasHydrated";
 import { useTelegram } from "@/components/TelegramProvider";
 import { useToast } from "@/components/ToastProvider";
 import { useLanguage } from "@/components/LanguageProvider";
+import { useOrderingAvailability } from "@/hooks/useOrderingAvailability";
+import { OrderingPausedBanner } from "@/components/OrderingPausedBanner";
 import {
   calculateCartCount,
   calculateLineTotalCents,
@@ -38,6 +40,7 @@ export function CartClient() {
   const { haptic } = useTelegram();
   const { showToast } = useToast();
   const { messages } = useLanguage();
+  const { availability } = useOrderingAvailability();
 
   const [editingKey, setEditingKey] = useState(null);
   const [draftNote, setDraftNote] = useState("");
@@ -124,6 +127,11 @@ export function CartClient() {
       </div>
 
       <div className="mt-8 grid gap-8 lg:grid-cols-12">
+        {!availability.canOrder && (
+          <div className="lg:col-span-12">
+            <OrderingPausedBanner availability={availability} />
+          </div>
+        )}
         {/* Cart Line Items */}
         <div className="space-y-3.5 lg:col-span-7">
           <AnimatePresence initial={false}>
@@ -316,13 +324,24 @@ export function CartClient() {
               <span>{messages.cart.localPersistNote}</span>
             </div>
 
-            <Link
-              href="/checkout"
-              className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#E97824] px-6 text-sm font-semibold text-white shadow-lg shadow-[#E97824]/25 transition-all hover:bg-[#d46515] active:scale-[0.98]"
-            >
-              <span>{messages.cart.proceedToCheckout}</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+            {availability.canOrder ? (
+              <Link
+                href="/checkout"
+                className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#E97824] px-6 text-sm font-semibold text-white shadow-lg shadow-[#E97824]/25 transition-all hover:bg-[#d46515] active:scale-[0.98]"
+              >
+                <span>{messages.cart.proceedToCheckout}</span>
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <button
+                type="button"
+                disabled
+                aria-disabled="true"
+                className="inline-flex h-13 w-full cursor-not-allowed items-center justify-center gap-2 rounded-full bg-[#171717]/15 px-6 text-sm font-semibold text-[#756b60] dark:bg-[#F8F3EA]/12 dark:text-[#9e9589]"
+              >
+                <span>Ordering Temporarily Paused</span>
+              </button>
+            )}
 
             <Link
               href="/menu"

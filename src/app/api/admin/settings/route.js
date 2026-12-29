@@ -88,13 +88,56 @@ export async function PATCH(request) {
   if (!key) return NextResponse.json({ ok: false, error: "Setting key required." }, { status: 400 });
 
   const admin = createAdminSupabaseClient();
+  let nextValue = body?.value ?? {};
+
+  // Keep ordering_status & fulfillment schemas strictly synchronized (never wipe sibling fields)
+  if (key === "ordering_status" || key === "fulfillment") {
+    const { data: existingRow } = await admin
+      .from("restaurant_settings")
+      .select("value")
+      .eq("key", key)
+      .maybeSingle();
+    const prev = existingRow?.value || {};
+    if (key === "ordering_status") {
+      nextValue = {
+        ...prev,
+        isOpen: body?.value?.isOpen !== undefined ? Boolean(body.value.isOpen) : prev.isOpen !== undefined ? Boolean(prev.isOpen) : true,
+        paused: body?.value?.paused !== undefined ? Boolean(body.value.paused) : Boolean(prev.paused),
+        updatedAt: new Date().toISOString(),
+      };
+    } else if (key === "fulfillment") {
+      const pickupEnabled =
+        body?.value?.pickupEnabled !== undefined
+          ? Boolean(body.value.pickupEnabled)
+          : body?.value?.pickup?.enabled !== undefined
+          ? Boolean(body.value.pickup.enabled)
+          : prev.pickupEnabled !== undefined
+          ? Boolean(prev.pickupEnabled)
+          : prev.pickup?.enabled !== undefined
+          ? Boolean(prev.pickup.enabled)
+          : true;
+      nextValue = {
+        ...prev,
+        ...body?.value,
+        pickupEnabled,
+        pickup: {
+          ...(prev.pickup || {}),
+          id: "pickup",
+          label: "Pickup",
+          enabled: pickupEnabled,
+        },
+        updatedAt: new Date().toISOString(),
+      };
+    }
+  }
+
   const { data, error } = await admin
     .from("restaurant_settings")
     .upsert(
       {
         key,
-        value: body?.value ?? {},
-        is_public: Boolean(body?.is_public),
+        value: nextValue,
+        is_public: key === "ordering_status" || key === "fulfillment" ? true : Boolean(body?.is_public),
         description: body?.description || null,
         updated_by: auth.session.admin.id,
       },
@@ -107,5 +150,9 @@ export async function PATCH(request) {
 
   revalidatePath("/");
   revalidatePath("/menu");
+  revalidatePath("/cart");
+  revalidatePath("/checkout");
+  revalidatePath("/admin");
+  revalidatePath("/admin/settings");
   return NextResponse.json({ ok: true, setting: data });
 }
