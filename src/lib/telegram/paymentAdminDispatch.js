@@ -125,7 +125,10 @@ export async function dispatchReceiptPhotoToAdminBot({
     if (admin) {
       await admin
         .from("payment_attempts")
-        .update({ admin_telegram_message_id: res.result.message_id })
+        .update({
+          admin_telegram_message_id: res.result.message_id,
+          admin_telegram_chat_id: String(adminChatId),
+        })
         .eq("submission_id", submissionId);
     }
     return { sent: true, messageId: res.result.message_id };

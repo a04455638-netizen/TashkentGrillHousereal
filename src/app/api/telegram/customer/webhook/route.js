@@ -8,6 +8,7 @@ import {
   answerTelegramCallback,
   sendTelegramMessage,
   sendTelegramPhotoBuffer,
+  sendTelegramPhotoUrl,
 } from "@/lib/telegram/botApi";
 import { BOT_TEXT, normalizeLocale } from "@/lib/telegram/i18n";
 import { formatUSD } from "@/lib/format";
@@ -144,6 +145,17 @@ async function sendWelcome(token, chatId, locale) {
         replyMarkup,
       });
       if (photoRes.ok) return photoRes;
+    }
+
+    const logoUrl = getMiniAppUrl("/images/brand/tashkent-logo.png");
+    if (logoUrl.startsWith("https://") && !logoUrl.includes(".example")) {
+      const urlRes = await sendTelegramPhotoUrl(token, {
+        chatId,
+        photoUrl: logoUrl,
+        caption,
+        replyMarkup,
+      });
+      if (urlRes.ok) return urlRes;
     }
   } catch {
     // Fallback to clean text welcome if logo photo fails

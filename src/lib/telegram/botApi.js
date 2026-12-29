@@ -82,10 +82,23 @@ export async function sendTelegramPhotoBuffer(
 ) {
   const fd = new FormData();
   fd.append("chat_id", String(chatId));
-  fd.append("photo", new Blob([buffer], { type: mimeType }), filename);
+  fd.append("photo", new Blob([new Uint8Array(buffer)], { type: mimeType }), filename);
   if (caption) fd.append("caption", caption.slice(0, 1024));
   if (replyMarkup) fd.append("reply_markup", JSON.stringify(replyMarkup));
   return callTelegramApi(token, "sendPhoto", fd, { isFormData: true });
+}
+
+export async function sendTelegramPhotoUrl(
+  token,
+  { chatId, photoUrl, caption = "", replyMarkup = null }
+) {
+  const payload = {
+    chat_id: chatId,
+    photo: photoUrl,
+    caption: caption.slice(0, 1024),
+  };
+  if (replyMarkup) payload.reply_markup = replyMarkup;
+  return callTelegramApi(token, "sendPhoto", payload);
 }
 
 export async function editTelegramMessageText(token, { chatId, messageId, text, replyMarkup = null }) {

@@ -83,7 +83,7 @@ export async function sendCustomerNotification({
     text,
   });
 
-  // Store Telegram delivery record
+  // Store Telegram delivery record (including Phase 7 migration 0004 columns)
   try {
     await admin.from("notifications").insert({
       customer_id: resolvedCustomer.id,
@@ -93,6 +93,9 @@ export async function sendCustomerNotification({
       title: tpl.title,
       body: tpl.body,
       payload: { ok: tgRes.ok, messageId: tgRes.result?.message_id || null, error: tgRes.error || null },
+      delivery_status: tgRes.ok ? "sent" : "failed",
+      delivery_error: tgRes.ok ? null : (tgRes.error || "Telegram send failed"),
+      telegram_message_id: tgRes.result?.message_id || null,
       sent_at: tgRes.ok ? new Date().toISOString() : null,
     });
   } catch {
