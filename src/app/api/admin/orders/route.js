@@ -69,21 +69,34 @@ export async function PATCH(request) {
     );
   }
 
-  if (auth.session.role === "kitchen" && nextStatus) {
-    const allowed =
-      (order.status === "accepted" && nextStatus === "preparing") ||
-      (order.status === "preparing" && nextStatus === "ready") ||
-      (order.status === "ready" && nextStatus === "completed");
-    if (!allowed) {
+  if (auth.session.role === "kitchen") {
+    if (order.is_test) {
       return NextResponse.json(
-        { ok: false, error: `Kitchen role cannot transition ${order.status} -> ${nextStatus}.` },
+        { ok: false, error: "Kitchen role cannot access test orders." },
         { status: 403 }
       );
     }
+    if (nextStatus) {
+      const allowed =
+        (order.status === "accepted" && nextStatus === "preparing") ||
+        (order.status === "preparing" && nextStatus === "ready") ||
+        (order.status === "ready" && nextStatus === "completed");
+      if (!allowed) {
+        return NextResponse.json(
+          { ok: false, error: `Kitchen role cannot transition ${order.status} -> ${nextStatus}.` },
+          { status: 403 }
+        );
+      }
+    }
   }
 
+  // Test orders must never be marked sent to the real kitchen
   const patch = {};
   if (nextStatus) patch.status = nextStatus;
+  if (order.is_test) {
+    patch.kitchen_sent = false;
+    patch.kitchen_sent_at = null;
+  }
   if (estMinutes !== undefined && Number.isFinite(estMinutes) && estMinutes >= 5 && estMinutes <= 240) {
     patch.estimated_prep_minutes = Math.round(estMinutes);
   }
@@ -125,7 +138,9 @@ export async function PATCH(request) {
       next_status: nextStatus,
       changed_by: auth.session.user.email || auth.session.role,
       actor_type: "admin_web",
-      note: `Status updated via Admin Panel (${auth.session.role}).`,
+      note: updated.is_test
+        ? `[TEST MODE] Simulated transition via Admin Panel (${auth.session.role}); kitchen_sent kept false.`
+        : `Status updated via Admin Panel (${auth.session.role}).`,
     });
 
     // Notify customer automatically (in-app + Telegram Bot 1 when linked)

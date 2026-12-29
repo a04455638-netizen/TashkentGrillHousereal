@@ -59,13 +59,16 @@ export async function advanceOrderStatus({
     return { ok: false, error: updErr.message };
   }
 
+  const isTest = Boolean(updated.is_test);
   await admin.from("order_status_history").insert({
     order_id: orderId,
     previous_status: order.status,
     next_status: nextStatus,
     changed_by: changedBy,
     actor_type: actorType,
-    note: `Updated via ${actorType}.`,
+    note: isTest
+      ? `[TEST MODE] Simulated transition via ${actorType} (kitchen_sent kept false).`
+      : `Updated via ${actorType}.`,
   });
 
   // Automatically notify customer (in-app + Telegram Bot 1 if linked)
@@ -74,7 +77,7 @@ export async function advanceOrderStatus({
     orderNumber: updated.order_number,
     customerId: updated.customer_id,
     eventType: nextStatus,
-    params: { fulfillmentType: updated.fulfillment_type },
+    params: { fulfillmentType: updated.fulfillment_type, isTest },
   });
 
   return { ok: true, order: updated };

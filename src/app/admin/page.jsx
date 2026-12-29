@@ -20,14 +20,20 @@ export default async function AdminDashboardPage() {
   ] = await Promise.all([
     admin.from("products").select("id, is_available"),
     admin.from("orders").select("*").order("created_at", { ascending: false }).limit(500),
-    admin.from("payments").select("*, orders(order_number)").order("updated_at", { ascending: false }).limit(500),
-    admin.from("order_items").select("product_name_snapshot, quantity").limit(1000),
+    admin.from("payments").select("*, orders(order_number, is_test)").order("updated_at", { ascending: false }).limit(500),
+    admin
+      .from("order_items")
+      .select("product_name_snapshot, quantity, orders!inner(is_test, payment_status, status)")
+      .eq("orders.is_test", false)
+      .eq("orders.payment_status", "APPROVED")
+      .neq("orders.status", "cancelled")
+      .limit(1000),
     admin.from("customers").select("id", { count: "exact", head: true }),
     admin.from("restaurant_settings").select("value").eq("key", "ordering_status").maybeSingle(),
   ]);
 
   const allOrders = (orders || []).filter((o) => !o.is_test);
-  const allPayments = (payments || []).filter((p) => !p.is_test);
+  const allPayments = (payments || []).filter((p) => !p.is_test && !p.orders?.is_test);
   const approvedPayments = allPayments.filter((p) => p.status === "APPROVED");
 
   // Compute real daily/weekly/monthly series
@@ -43,6 +49,9 @@ export default async function AdminDashboardPage() {
 
   const dishCounts = {};
   for (const item of orderItems || []) {
+    if (item.orders?.is_test || item.orders?.payment_status !== "APPROVED" || item.orders?.status === "cancelled") {
+      continue;
+    }
     dishCounts[item.product_name_snapshot] =
       (dishCounts[item.product_name_snapshot] || 0) + (item.quantity || 0);
   }

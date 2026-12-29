@@ -57,9 +57,9 @@ export function OrderStatusTracker({
         >
           <XCircle className="h-6 w-6 shrink-0" />
           <div>
-            <p className="text-sm font-bold">Cancelled (Demo Simulation)</p>
+            <p className="text-sm font-bold">Order Cancelled</p>
             <p className="text-xs opacity-90">
-              This demo preview order was marked cancelled locally.
+              This order has been cancelled.
             </p>
           </div>
         </motion.div>

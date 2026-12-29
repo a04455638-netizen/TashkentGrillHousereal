@@ -16,13 +16,30 @@ export default async function AdminAnalyticsPage() {
   const admin = createAdminSupabaseClient();
 
   const [{ data: orders }, { data: payments }, { data: orderItems }] = await Promise.all([
-    admin.from("orders").select("id, status, fulfillment_type, total_cents, created_at").limit(1000),
-    admin.from("payments").select("amount_cents, status, reviewed_at, updated_at").limit(1000),
-    admin.from("order_items").select("product_name_snapshot, quantity, line_total_cents").limit(2000),
+    admin
+      .from("orders")
+      .select("id, status, payment_status, fulfillment_type, total_cents, is_test, created_at")
+      .eq("is_test", false)
+      .limit(1000),
+    admin
+      .from("payments")
+      .select("amount_cents, status, is_test, reviewed_at, updated_at, orders!inner(is_test)")
+      .eq("is_test", false)
+      .eq("orders.is_test", false)
+      .limit(1000),
+    admin
+      .from("order_items")
+      .select("product_name_snapshot, quantity, line_total_cents, orders!inner(is_test, payment_status, status)")
+      .eq("orders.is_test", false)
+      .eq("orders.payment_status", "APPROVED")
+      .neq("orders.status", "cancelled")
+      .limit(2000),
   ]);
 
   const allOrders = (orders || []).filter((o) => !o.is_test);
-  const approved = (payments || []).filter((p) => p.status === "APPROVED" && !p.is_test);
+  const approved = (payments || []).filter(
+    (p) => p.status === "APPROVED" && !p.is_test && !p.orders?.is_test
+  );
 
   const totalApprovedRevenueCents = approved.reduce((s, p) => s + (p.amount_cents || 0), 0);
   const avgOrderValueCents =
@@ -47,6 +64,9 @@ export default async function AdminAnalyticsPage() {
 
   const dishTotals = {};
   for (const item of orderItems || []) {
+    if (item.orders?.is_test || item.orders?.payment_status !== "APPROVED" || item.orders?.status === "cancelled") {
+      continue;
+    }
     if (!dishTotals[item.product_name_snapshot]) {
       dishTotals[item.product_name_snapshot] = { name: item.product_name_snapshot, qty: 0, revenueCents: 0 };
     }

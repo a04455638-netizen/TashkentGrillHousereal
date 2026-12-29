@@ -117,7 +117,16 @@ export function PaymentClient({ orderId }) {
   useEffect(() => {
     if (!hydrated) return;
     fetchOrderFromDb(false);
-    const timer = window.setInterval(() => fetchOrderFromDb(true), 12000);
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") fetchOrderFromDb(true);
+    }, 12000);
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") fetchOrderFromDb(true);
+    };
+    const onFocus = () => fetchOrderFromDb(true);
+    document.addEventListener("visibilitychange", onVisibility);
+    window.addEventListener("focus", onFocus);
+
     const supabase = createBrowserSupabaseClient();
     const channel = supabase
       ? supabase
@@ -129,6 +138,8 @@ export function PaymentClient({ orderId }) {
 
     return () => {
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibility);
+      window.removeEventListener("focus", onFocus);
       if (supabase && channel) supabase.removeChannel(channel);
     };
   }, [hydrated, orderId, fetchOrderFromDb]);

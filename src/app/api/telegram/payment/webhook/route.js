@@ -312,7 +312,7 @@ export async function POST(request) {
           orderNumber: payment.orders?.order_number,
           customerId: payment.orders?.customer_id,
           eventType: "payment_rejected",
-          params: { reason },
+          params: { reason, isTest: Boolean(payment.orders?.is_test) },
         });
 
         if (chatId && messageId) {
@@ -355,6 +355,7 @@ export async function POST(request) {
           orderNumber: payment.orders?.order_number,
           customerId: payment.orders?.customer_id,
           eventType: "recheck_requested",
+          params: { isTest: Boolean(payment.orders?.is_test) },
         });
 
         if (chatId && messageId) {
@@ -442,7 +443,8 @@ export async function POST(request) {
         });
 
         if (chatId && messageId) {
-          const textBody = `Order #${res.order.order_number}\nStatus: ${nextStatus.replace(/_/g, " ").toUpperCase()}\nUpdated by: ${reviewer}\nTime: ${formatChicagoDateTime(new Date().toISOString())}`;
+          const testPrefix = res.order.is_test ? "🧪 [TEST ORDER — BLOCKED FROM KITCHEN]\n" : "";
+          const textBody = `${testPrefix}Order #${res.order.order_number}\nStatus: ${nextStatus.replace(/_/g, " ").toUpperCase()}\nUpdated by: ${reviewer}\nTime: ${formatChicagoDateTime(new Date().toISOString())}`;
           if (cb.message?.photo) {
             await editTelegramMessageCaption(token, {
               chatId,
@@ -494,7 +496,7 @@ export async function POST(request) {
     } else if (cmd === "/pending") {
       const { data: pending } = await admin
         .from("payments")
-        .select("amount_cents, status, latest_submission_id, orders(order_number, contact_name)")
+        .select("amount_cents, status, is_test, latest_submission_id, orders(order_number, contact_name, is_test)")
         .in("status", ["PENDING_REVIEW", "RECHECK_REQUIRED"])
         .order("updated_at", { ascending: false })
         .limit(10);
@@ -506,14 +508,14 @@ export async function POST(request) {
             pending
               .map(
                 (p) =>
-                  `• #${p.orders?.order_number || "?"} — ${formatUSD(p.amount_cents)} (${p.orders?.contact_name || "Guest"}) [${p.status}]`
+                  `• ${p.is_test || p.orders?.is_test ? "🧪 [TEST] " : ""}#${p.orders?.order_number || "?"} — ${formatUSD(p.amount_cents)} (${p.orders?.contact_name || "Guest"}) [${p.status}]`
               )
               .join("\n");
       await sendTelegramMessage(token, { chatId, text });
     } else if (cmd === "/orders") {
       const { data: active } = await admin
         .from("orders")
-        .select("id, order_number, status, fulfillment_type, total_cents")
+        .select("id, order_number, status, fulfillment_type, total_cents, is_test")
         .eq("payment_status", "APPROVED")
         .in("status", ["accepted", "preparing", "ready"])
         .order("created_at", { ascending: true })
@@ -525,7 +527,7 @@ export async function POST(request) {
         for (const o of active) {
           await sendTelegramMessage(token, {
             chatId,
-            text: `Order #${o.order_number}\n${o.fulfillment_type.toUpperCase()} · ${formatUSD(o.total_cents)}\nStatus: ${o.status.replace(/_/g, " ").toUpperCase()}`,
+            text: `${o.is_test ? "🧪 [TEST] " : ""}Order #${o.order_number}\n${o.fulfillment_type.toUpperCase()} · ${formatUSD(o.total_cents)}\nStatus: ${o.status.replace(/_/g, " ").toUpperCase()}${o.is_test ? "\nKitchen: BLOCKED (Test Order)" : ""}`,
             replyMarkup: buildOrderActionKeyboard({
               orderId: o.id,
               status: o.status,
@@ -537,14 +539,19 @@ export async function POST(request) {
     } else if (cmd === "/payments") {
       const { data: rec } = await admin
         .from("payments")
-        .select("amount_cents, status, orders(order_number)")
+        .select("amount_cents, status, is_test, orders(order_number, is_test)")
         .order("updated_at", { ascending: false })
         .limit(10);
       const text =
         !rec || rec.length === 0
           ? "No payment records yet."
           : "💳 Recent Payments:\n\n" +
-            rec.map((p) => `• #${p.orders?.order_number || "?"} — ${formatUSD(p.amount_cents)} [${p.status}]`).join("\n");
+            rec
+              .map(
+                (p) =>
+                  `• ${p.is_test || p.orders?.is_test ? "🧪 [TEST] " : ""}#${p.orders?.order_number || "?"} — ${formatUSD(p.amount_cents)} [${p.status}]`
+              )
+              .join("\n");
       await sendTelegramMessage(token, { chatId, text });
     } else if (cmd === "/today" || cmd === "/revenue") {
       const [{ data: ords }, { data: pays }] = await Promise.all([

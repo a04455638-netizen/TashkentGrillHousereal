@@ -39,11 +39,12 @@ function getNextActions(order, role) {
   if (order.payment_status !== "APPROVED" || order.status === "cancelled" || order.status === "completed") {
     return [];
   }
+  const simPrefix = order.is_test ? "Simulate " : "";
   const actions = [];
-  if (order.status === "accepted") actions.push({ status: "preparing", label: "Start Preparing" });
-  if (order.status === "preparing") actions.push({ status: "ready", label: "Ready for Pickup" });
+  if (order.status === "accepted") actions.push({ status: "preparing", label: `${simPrefix}Preparing` });
+  if (order.status === "preparing") actions.push({ status: "ready", label: `${simPrefix}Ready for Pickup` });
   if (order.status === "ready") {
-    actions.push({ status: "completed", label: "Complete Pickup" });
+    actions.push({ status: "completed", label: `${simPrefix}Complete Pickup` });
   }
   if (role !== "kitchen" && ["accepted", "preparing", "ready"].includes(order.status)) {
     actions.push({ status: "cancelled", label: "Cancel", danger: true });
@@ -331,7 +332,7 @@ export function AdminOrdersClient({ role }) {
                         ))}
                       </select>
 
-                      {order.payment_status === "APPROVED" && (
+                      {order.payment_status === "APPROVED" && !order.is_test && (
                         <button
                           type="button"
                           onClick={() => handlePrint(order)}
@@ -339,6 +340,11 @@ export function AdminOrdersClient({ role }) {
                         >
                           <Printer className="h-3.5 w-3.5" /> Ticket
                         </button>
+                      )}
+                      {order.is_test && (
+                        <span className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
+                          Kitchen Blocked
+                        </span>
                       )}
                     </div>
 

@@ -107,7 +107,7 @@ async function sendOrdersList(token, chatId, tgUserId, locale) {
 
   const { data: orders } = await admin
     .from("orders")
-    .select("order_number, status, payment_status, total_cents, fulfillment_type")
+    .select("order_number, status, payment_status, total_cents, fulfillment_type, is_test")
     .eq("customer_id", customer.id)
     .order("created_at", { ascending: false })
     .limit(5);
@@ -118,7 +118,7 @@ async function sendOrdersList(token, chatId, tgUserId, locale) {
 
   const lines = orders.map(
     (o) =>
-      `• #${o.order_number} — ${formatUSD(o.total_cents) || "$0.00"} (${o.status.replace(/_/g, " ")} / ${o.payment_status})`
+      `• ${o.is_test ? "🧪 [TEST] " : ""}#${o.order_number} — ${formatUSD(o.total_cents) || "$0.00"} (${o.status.replace(/_/g, " ")} / ${o.payment_status})`
   );
   return sendTelegramMessage(token, {
     chatId,

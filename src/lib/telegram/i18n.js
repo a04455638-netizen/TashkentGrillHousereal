@@ -98,7 +98,9 @@ export function getCustomerNotificationTemplate(eventType, locale = "en", params
       },
       order_accepted: {
         title: "Order Accepted",
-        body: `Order ${orderNum} has been accepted and sent to our kitchen.`,
+        body: params.isTest
+          ? `Test order ${orderNum} has been accepted (simulated — NOT sent to the real kitchen).`
+          : `Order ${orderNum} has been accepted and sent to our kitchen.`,
       },
       preparing: {
         title: "Preparing Your Order",
@@ -140,7 +142,9 @@ export function getCustomerNotificationTemplate(eventType, locale = "en", params
       },
       order_accepted: {
         title: "Buyurtma qabul qilindi",
-        body: `${orderNum} buyurtma qabul qilindi va oshxonaga yuborildi.`,
+        body: params.isTest
+          ? `${orderNum} test buyurtma qabul qilindi (simulyatsiya — haqiqiy oshxonaga yuborilmaydi).`
+          : `${orderNum} buyurtma qabul qilindi va oshxonaga yuborildi.`,
       },
       preparing: {
         title: "Tayyorlanmoqda",
@@ -182,7 +186,9 @@ export function getCustomerNotificationTemplate(eventType, locale = "en", params
       },
       order_accepted: {
         title: "Заказ принят",
-        body: `Заказ ${orderNum} принят и передан на кухню.`,
+        body: params.isTest
+          ? `Тестовый заказ ${orderNum} принят (симуляция — на реальную кухню не передаётся).`
+          : `Заказ ${orderNum} принят и передан на кухню.`,
       },
       preparing: {
         title: "Заказ готовится",
