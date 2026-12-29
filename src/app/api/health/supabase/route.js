@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isSupabasePublicConfigured } from "@/lib/supabase/config";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { safePublicError } from "@/lib/security/errors";
 
 /**
  * Honest Supabase Connectivity Health Check.
@@ -26,7 +27,7 @@ export async function GET() {
           configured: true,
           connected: false,
           mode: "error",
-          message: error.message,
+          message: safePublicError(error, "Database connectivity check failed."),
         },
         { status: 503 }
       );
@@ -44,7 +45,7 @@ export async function GET() {
         configured: true,
         connected: false,
         mode: "error",
-        message: error instanceof Error ? error.message : "Connection failed.",
+        message: safePublicError(error, "Connection failed."),
       },
       { status: 503 }
     );

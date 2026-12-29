@@ -212,12 +212,19 @@ export async function POST(request) {
         );
       }
       const missingRpcOrExt = error?.code === "42883" || error?.code === "PGRST202";
+      const isBusinessError =
+        error?.code === "P0001" &&
+        /(unavailable|sold out|price|verified|pickup|delivery|empty|quantity|product)/i.test(
+          error?.message || ""
+        );
       return NextResponse.json(
         {
           ok: false,
           error: missingRpcOrExt
             ? "Database order function needs migration 0006 applied. Your bag is preserved."
-            : error?.message || "Failed to save order to database. Your bag is preserved.",
+            : isBusinessError
+            ? error.message
+            : safePublicError(error, "Failed to save order to database. Your bag is preserved."),
         },
         { status: missingRpcOrExt ? 500 : 400 }
       );

@@ -1,14 +1,21 @@
 import crypto from "crypto";
 
+const DEFAULT_MAX_AUTH_AGE_SECONDS = 86400; // 24 hours
+const MAX_FUTURE_SKEW_SECONDS = 60;
+
 /**
- * Phase 2 Server-Side Telegram WebApp `initData` HMAC-SHA256 Validation Helper.
+ * Server-Side Telegram WebApp `initData` HMAC-SHA256 Validation Helper.
  *
  * Follows the official Telegram specification:
  * https://core.telegram.org/bots/webapps#validating-data-received-via-the-mini-app
  *
- * NOT active in Phase 1 (no TELEGRAM_BOT_TOKEN required yet).
+ * Enforces replay protection via `auth_date` freshness on every caller.
  */
-export function validateTelegramInitData(initData, botToken) {
+export function validateTelegramInitData(
+  initData,
+  botToken,
+  { maxAgeSeconds = DEFAULT_MAX_AUTH_AGE_SECONDS } = {}
+) {
   if (!initData || typeof initData !== "string") {
     return { valid: false, reason: "Missing initData string" };
   }
@@ -52,6 +59,18 @@ export function validateTelegramInitData(initData, botToken) {
     const userRaw = params.get("user");
     const user = userRaw ? JSON.parse(userRaw) : null;
     const authDate = Number(params.get("auth_date") || 0);
+
+    if (!Number.isFinite(authDate) || authDate <= 0) {
+      return { valid: false, reason: "Missing or invalid auth_date in initData" };
+    }
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (authDate > nowSec + MAX_FUTURE_SKEW_SECONDS) {
+      return { valid: false, reason: "Invalid future auth_date in initData" };
+    }
+    if (maxAgeSeconds > 0 && nowSec - authDate > maxAgeSeconds) {
+      return { valid: false, reason: "Telegram session expired. Re-open the Mini App." };
+    }
 
     return { valid: true, user, authDate };
   } catch (error) {

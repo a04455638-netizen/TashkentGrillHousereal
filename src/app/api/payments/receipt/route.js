@@ -235,7 +235,7 @@ export async function POST(request) {
 
     if (uploadErr) {
       return NextResponse.json(
-        { ok: false, error: `Receipt storage failed: ${uploadErr.message}` },
+        { ok: false, error: safePublicError(uploadErr, "Receipt upload failed. Please try again.") },
         { status: 500 }
       );
     }
@@ -257,7 +257,7 @@ export async function POST(request) {
       // Clean up orphaned object if DB commit fails
       await admin.storage.from("payment-receipts").remove([storagePath]);
       return NextResponse.json(
-        { ok: false, error: rpcErr.message },
+        { ok: false, error: safePublicError(rpcErr, "Could not save receipt submission. Please try again.") },
         { status: 400 }
       );
     }

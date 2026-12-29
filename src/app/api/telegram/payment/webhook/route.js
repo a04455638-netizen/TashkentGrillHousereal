@@ -27,6 +27,7 @@ import {
   formatBotStatus,
   normalizeLocale,
 } from "@/lib/telegram/i18n";
+import { safePublicError } from "@/lib/security/errors";
 
 async function getAdminLocale(tgUser) {
   if (!tgUser?.id) return "en";
@@ -629,7 +630,7 @@ export async function POST(request) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Webhook error" },
+      { ok: false, error: safePublicError(err, "Webhook error") },
       { status: 500 }
     );
   }

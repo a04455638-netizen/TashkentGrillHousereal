@@ -216,12 +216,19 @@ export async function POST(request) {
           );
         }
         const missingRpcOrExt = createErr?.code === "42883" || createErr?.code === "PGRST202";
+        const isBusinessError =
+          createErr?.code === "P0001" &&
+          /(unavailable|sold out|price|verified|pickup|delivery|empty|quantity|product)/i.test(
+            createErr?.message || ""
+          );
         return NextResponse.json(
           {
             ok: false,
             error: missingRpcOrExt
               ? "Database order function needs migration 0006 applied."
-              : createErr?.message || "Could not create test order.",
+              : isBusinessError
+              ? createErr.message
+              : safePublicError(createErr, "Could not create test order."),
           },
           { status: missingRpcOrExt ? 500 : 400 }
         );

@@ -9,6 +9,7 @@ import {
   syncAdminTelegramReceiptMessage,
 } from "@/lib/telegram/notifications";
 import { checkRateLimit } from "@/lib/security/rateLimit";
+import { safePublicError } from "@/lib/security/errors";
 
 export async function POST(request) {
   const rl = checkRateLimit(request, { keyPrefix: "admin-pay-review", limit: 30, windowMs: 60_000 });
@@ -96,7 +97,7 @@ export async function POST(request) {
     return NextResponse.json({ ok: true, data: result.data });
   } catch (error) {
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Review failed." },
+      { ok: false, error: safePublicError(error, "Review failed.") },
       { status: 500 }
     );
   }

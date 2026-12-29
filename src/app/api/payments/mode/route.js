@@ -2,12 +2,16 @@ import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/admin/auth";
 import { validateTelegramInitData } from "@/lib/telegramAuth";
 import { getPaymentTestModeConfig, isAuthorizedTester } from "@/lib/testMode";
+import { checkRateLimit } from "@/lib/security/rateLimit";
 
 /**
  * Returns safe payment mode flags for the checkout/payment UI.
  * Never exposes tester IDs, tester emails, or private bank credentials.
  */
 export async function POST(request) {
+  const rl = checkRateLimit(request, { keyPrefix: "pay-mode", limit: 40, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const body = await request.json().catch(() => ({}));
   const config = await getPaymentTestModeConfig();
   const adminSession = await getAdminSession().catch(() => null);
@@ -31,7 +35,10 @@ export async function POST(request) {
   });
 }
 
-export async function GET() {
+export async function GET(request) {
+  const rl = checkRateLimit(request, { keyPrefix: "pay-mode", limit: 40, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const config = await getPaymentTestModeConfig();
   const adminSession = await getAdminSession().catch(() => null);
   const canSimulate = isAuthorizedTester({ config, adminSession });

@@ -4,7 +4,11 @@ export const revalidate = 3600;
 
 export default async function sitemap() {
   const baseUrl = (
-    process.env.NEXT_PUBLIC_SITE_URL || "https://tashkentgrillhouse.example"
+    process.env.NEXT_PUBLIC_SITE_URL ||
+    process.env.NEXT_PUBLIC_APP_URL ||
+    (process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : "https://tashkent-grill-housereal.vercel.app")
   ).replace(/\/$/, "");
 
   const { items } = await fetchMenuFromSupabaseOrLocal();

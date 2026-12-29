@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { isSupabaseAdminConfigured, isSupabasePublicConfigured } from "@/lib/supabase/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { checkRateLimit } from "@/lib/security/rateLimit";
 
 const CACHE_TTL_MS = 60_000;
 let cachedHealth = null;
@@ -163,6 +164,11 @@ async function checkTelegramBot({
 export async function GET(request) {
   const { searchParams } = new URL(request.url);
   const forceFresh = searchParams.get("fresh") === "1";
+
+  if (forceFresh) {
+    const rl = checkRateLimit(request, { keyPrefix: "health-fresh", limit: 6, windowMs: 60_000 });
+    if (!rl.allowed) return rl.response;
+  }
 
   if (!forceFresh && cachedHealth && Date.now() - cachedAt < CACHE_TTL_MS) {
     return NextResponse.json(cachedHealth);

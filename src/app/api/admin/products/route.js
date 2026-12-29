@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdminApi } from "@/lib/admin/auth";
 import { PERMISSIONS } from "@/lib/admin/roles";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { isSafeImageUrl, safePublicError } from "@/lib/security/errors";
 
 function slugify(value) {
   return String(value || "")
@@ -81,10 +82,20 @@ export async function POST(request) {
     }
 
     const gallery = Array.isArray(body?.gallery)
-      ? body.gallery.filter(Boolean)
-      : body?.image_url
-      ? [body.image_url]
+      ? body.gallery.filter((u) => isSafeImageUrl(u))
+      : body?.image_url && isSafeImageUrl(body.image_url)
+      ? [body.image_url.trim()]
       : [];
+
+    const safePrimaryImage =
+      body?.image_url && isSafeImageUrl(body.image_url) ? body.image_url.trim() : null;
+
+    if (body?.image_url && !safePrimaryImage) {
+      return NextResponse.json(
+        { ok: false, error: "Image URL must be a relative path or HTTPS URL." },
+        { status: 400 }
+      );
+    }
 
     const payload = {
       id,
@@ -99,9 +110,9 @@ export async function POST(request) {
       description_verified: Boolean(body?.description),
       price_cents: priceCents,
       price_verified: priceCents !== null,
-      image_url: body?.image_url || gallery[0] || `/images/menu/placeholders/${categoryId}.svg`,
+      image_url: safePrimaryImage || gallery[0] || `/images/menu/placeholders/${categoryId}.svg`,
       gallery,
-      image_source: body?.image_source || (body?.image_url ? "restaurant" : "placeholder"),
+      image_source: body?.image_source || (safePrimaryImage ? "restaurant" : "placeholder"),
       is_published: Boolean(body?.is_published),
       is_available: Boolean(body?.is_available && priceCents !== null),
       is_featured: Boolean(body?.is_featured),
@@ -135,7 +146,7 @@ export async function POST(request) {
     return NextResponse.json({ ok: true, product: data }, { status: 201 });
   } catch (error) {
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Create failed." },
+      { ok: false, error: safePublicError(error, "Create failed.") },
       { status: 500 }
     );
   }

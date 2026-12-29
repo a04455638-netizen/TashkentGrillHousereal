@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdminApi } from "@/lib/admin/auth";
 import { PERMISSIONS } from "@/lib/admin/roles";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { checkRateLimit } from "@/lib/security/rateLimit";
 
 export async function GET() {
   const auth = await requireAdminApi(["owner", "manager", "developer"]);
@@ -33,6 +34,9 @@ export async function GET() {
 }
 
 export async function PATCH(request) {
+  const rl = checkRateLimit(request, { keyPrefix: "admin-settings", limit: 30, windowMs: 60_000 });
+  if (!rl.allowed) return rl.response;
+
   const body = await request.json();
   const target = body?.target || "restaurant";
 

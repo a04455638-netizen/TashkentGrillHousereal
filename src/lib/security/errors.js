@@ -17,3 +17,20 @@ export function safePublicError(error, fallback = "Something went wrong. Please 
   }
   return fallback;
 }
+
+/**
+ * Only permit relative app paths (single leading `/`) or HTTPS image URLs.
+ * Rejects `javascript:`, `data:`, `vbscript:`, protocol-relative `//`, etc.
+ */
+export function isSafeImageUrl(value) {
+  if (typeof value !== "string") return false;
+  const trimmed = value.trim();
+  if (!trimmed) return false;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}

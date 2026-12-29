@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdminApi } from "@/lib/admin/auth";
 import { PERMISSIONS } from "@/lib/admin/roles";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { isSafeImageUrl } from "@/lib/security/errors";
 
 function slugify(v) {
   return String(v || "")
@@ -45,6 +46,15 @@ export async function POST(request) {
     .limit(1);
   const nextOrder = (existing?.[0]?.sort_order || 0) + 1;
 
+  const safeImageUrl =
+    body?.image_url && isSafeImageUrl(body.image_url) ? body.image_url.trim() : null;
+  if (body?.image_url && !safeImageUrl) {
+    return NextResponse.json(
+      { ok: false, error: "Image URL must be a relative path or HTTPS URL." },
+      { status: 400 }
+    );
+  }
+
   const baseRow = {
     id: slug,
     slug,
@@ -55,8 +65,8 @@ export async function POST(request) {
     description_uz: body?.description_uz ? String(body.description_uz).trim() : null,
     description_ru: body?.description_ru ? String(body.description_ru).trim() : null,
     sort_order: Number(body?.sort_order ?? nextOrder),
-    image_url: body?.image_url || `/images/menu/placeholders/main-courses.svg`,
-    image_source: body?.image_url ? "restaurant" : "placeholder",
+    image_url: safeImageUrl || `/images/menu/placeholders/main-courses.svg`,
+    image_source: safeImageUrl ? "restaurant" : "placeholder",
     is_active: true,
   };
 
@@ -90,7 +100,13 @@ export async function PATCH(request) {
   if (body.sort_order !== undefined) patch.sort_order = Number(body.sort_order);
   if (body.is_active !== undefined) patch.is_active = Boolean(body.is_active);
   if (body.image_url !== undefined) {
-    patch.image_url = body.image_url;
+    if (!isSafeImageUrl(body.image_url)) {
+      return NextResponse.json(
+        { ok: false, error: "Image URL must be a relative path or HTTPS URL." },
+        { status: 400 }
+      );
+    }
+    patch.image_url = body.image_url.trim();
     patch.image_source = "restaurant";
   }
 

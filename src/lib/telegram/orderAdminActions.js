@@ -48,15 +48,23 @@ export async function advanceOrderStatus({
     };
   }
 
-  const { data: updated, error: updErr } = await admin
+  const { data: updatedRows, error: updErr } = await admin
     .from("orders")
     .update({ status: nextStatus })
     .eq("id", orderId)
-    .select("*")
-    .single();
+    .eq("status", order.status)
+    .select("*");
 
   if (updErr) {
     return { ok: false, error: updErr.message };
+  }
+
+  const updated = Array.isArray(updatedRows) ? updatedRows[0] : null;
+  if (!updated) {
+    return {
+      ok: false,
+      error: `Order #${order.order_number} status changed concurrently. Please refresh and try again.`,
+    };
   }
 
   const isTest = Boolean(updated.is_test);

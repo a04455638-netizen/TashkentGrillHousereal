@@ -12,6 +12,7 @@ import {
 } from "@/lib/telegram/botApi";
 import { BOT_TEXT, formatBotStatus, normalizeLocale } from "@/lib/telegram/i18n";
 import { formatUSD } from "@/lib/format";
+import { safePublicError } from "@/lib/security/errors";
 
 function getMiniAppUrl(subpath = "/menu") {
   const base =
@@ -279,7 +280,7 @@ export async function POST(request) {
     return NextResponse.json({ ok: true });
   } catch (err) {
     return NextResponse.json(
-      { ok: false, error: err instanceof Error ? err.message : "Webhook error" },
+      { ok: false, error: safePublicError(err, "Webhook error") },
       { status: 500 }
     );
   }

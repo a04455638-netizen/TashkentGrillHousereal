@@ -89,7 +89,10 @@ export async function POST(request) {
       .single();
 
     if (error) {
-      return NextResponse.json({ ok: false, error: error.message }, { status: 500 });
+      return NextResponse.json(
+        { ok: false, error: safePublicError(error, "Unable to sync customer profile.") },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({

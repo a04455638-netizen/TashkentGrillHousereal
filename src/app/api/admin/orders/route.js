@@ -181,12 +181,12 @@ export async function PATCH(request) {
     patch.estimated_prep_minutes = Math.round(estMinutes);
   }
 
-  let { data: updated, error: updErr } = await admin
-    .from("orders")
-    .update(patch)
-    .eq("id", orderId)
-    .select("*")
-    .single();
+  let updateQuery = admin.from("orders").update(patch).eq("id", orderId);
+  if (nextStatus) {
+    updateQuery = updateQuery.eq("status", order.status);
+  }
+  let { data: updatedRows, error: updErr } = await updateQuery.select("*");
+  let updated = Array.isArray(updatedRows) ? updatedRows[0] : null;
 
   let warning = null;
   if (
@@ -198,8 +198,10 @@ export async function PATCH(request) {
     delete patch.estimated_prep_minutes;
     warning = "Status saved, but Estimated Prep Time requires running migration 202612280003_phase6_admin_enhancements.sql.";
     if (Object.keys(patch).length > 0) {
-      const retry = await admin.from("orders").update(patch).eq("id", orderId).select("*").single();
-      updated = retry.data;
+      let retryQuery = admin.from("orders").update(patch).eq("id", orderId);
+      if (nextStatus) retryQuery = retryQuery.eq("status", order.status);
+      const retry = await retryQuery.select("*");
+      updated = Array.isArray(retry.data) ? retry.data[0] : null;
       updErr = retry.error;
     } else {
       updated = order;
@@ -209,6 +211,12 @@ export async function PATCH(request) {
 
   if (updErr) {
     return NextResponse.json({ ok: false, error: updErr.message }, { status: 400 });
+  }
+  if (!updated) {
+    return NextResponse.json(
+      { ok: false, error: "Order status changed concurrently. Please refresh and try again." },
+      { status: 409 }
+    );
   }
 
   if (nextStatus && nextStatus !== order.status) {

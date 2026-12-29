@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdminApi } from "@/lib/admin/auth";
 import { PERMISSIONS } from "@/lib/admin/roles";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { isSafeImageUrl, safePublicError } from "@/lib/security/errors";
 
 export async function PATCH(request, { params }) {
   const auth = await requireAdminApi(PERMISSIONS.menu);
@@ -39,11 +40,17 @@ export async function PATCH(request, { params }) {
       if (cents === null) patch.is_available = false;
     }
     if (body.image_url !== undefined) {
-      patch.image_url = body.image_url;
+      if (!isSafeImageUrl(body.image_url)) {
+        return NextResponse.json(
+          { ok: false, error: "Image URL must be a relative path or HTTPS URL." },
+          { status: 400 }
+        );
+      }
+      patch.image_url = body.image_url.trim();
       if (body.image_source) patch.image_source = body.image_source;
     }
     if (body.gallery !== undefined && Array.isArray(body.gallery)) {
-      patch.gallery = body.gallery;
+      patch.gallery = body.gallery.filter((u) => isSafeImageUrl(u));
     }
     if (body.is_published !== undefined) patch.is_published = Boolean(body.is_published);
     if (body.is_available !== undefined) {
@@ -99,7 +106,7 @@ export async function PATCH(request, { params }) {
     return NextResponse.json({ ok: true, product: data });
   } catch (error) {
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Update failed." },
+      { ok: false, error: safePublicError(error, "Update failed.") },
       { status: 500 }
     );
   }

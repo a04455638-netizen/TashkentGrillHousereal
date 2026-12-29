@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import sharp from "sharp";
 import { requireAdminApi } from "@/lib/admin/auth";
@@ -5,6 +6,7 @@ import { PERMISSIONS } from "@/lib/admin/roles";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
 import { detectImageMimeFromMagicBytes } from "@/lib/telegramPaymentBot";
 import { checkRateLimit } from "@/lib/security/rateLimit";
+import { safePublicError } from "@/lib/security/errors";
 
 export async function POST(request) {
   const rl = checkRateLimit(request, { keyPrefix: "admin-upload", limit: 20, windowMs: 60_000 });
@@ -16,7 +18,7 @@ export async function POST(request) {
   try {
     const formData = await request.formData();
     const file = formData.get("file");
-    const folder = String(formData.get("folder") || "dishes").replace(/[^a-z0-9-_]/gi, "");
+    const folder = String(formData.get("folder") || "dishes").replace(/[^a-z0-9-_]/gi, "") || "dishes";
 
     if (!file || typeof file.arrayBuffer !== "function") {
       return NextResponse.json({ ok: false, error: "Image file required." }, { status: 400 });
@@ -42,9 +44,12 @@ export async function POST(request) {
       .webp({ quality: 84 })
       .toBuffer();
 
-    const safeName = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.webp`;
+    const safeName = `${Date.now()}-${crypto.randomUUID().slice(0, 8)}.webp`;
     const storagePath = `${folder}/${safeName}`;
     const admin = createAdminSupabaseClient();
+    if (!admin) {
+      return NextResponse.json({ ok: false, error: "Storage unavailable." }, { status: 503 });
+    }
 
     const { error: uploadErr } = await admin.storage
       .from("food-images")
@@ -55,7 +60,10 @@ export async function POST(request) {
       });
 
     if (uploadErr) {
-      return NextResponse.json({ ok: false, error: uploadErr.message }, { status: 500 });
+      return NextResponse.json(
+        { ok: false, error: safePublicError(uploadErr, "Failed to upload image.") },
+        { status: 500 }
+      );
     }
 
     const { data: pub } = admin.storage.from("food-images").getPublicUrl(storagePath);
@@ -68,7 +76,7 @@ export async function POST(request) {
     });
   } catch (error) {
     return NextResponse.json(
-      { ok: false, error: error instanceof Error ? error.message : "Upload failed." },
+      { ok: false, error: safePublicError(error, "Upload failed.") },
       { status: 500 }
     );
   }

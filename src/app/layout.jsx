@@ -22,7 +22,16 @@ const cormorant = Cormorant_Garamond({
   display: "swap",
 });
 
+const SITE_URL = (
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  process.env.NEXT_PUBLIC_APP_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : "https://tashkent-grill-housereal.vercel.app")
+).replace(/\/$/, "");
+
 export const metadata = {
+  metadataBase: new URL(SITE_URL),
   title: {
     default: "Tashkent Grill House — Naperville, IL",
     template: "%s",
