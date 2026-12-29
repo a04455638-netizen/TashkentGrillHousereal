@@ -188,8 +188,7 @@ export function AppShell({ children }) {
           </div>
         </div>
         <div className="mx-auto mt-8 max-w-7xl border-t border-[#171717]/10 px-4 pt-5 text-xs text-[#756b60] dark:border-[#F8F3EA]/10 dark:text-[#8d8479] sm:px-6 lg:px-8">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <span>© {new Date().getFullYear()} Tashkent Grill House. · USD</span>
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between md:pr-56 lg:pr-64">
             <div className="inline-flex items-center gap-1 self-start rounded-full border border-[#171717]/12 bg-white/70 p-1 dark:border-[#F8F3EA]/12 dark:bg-[#201f1e] sm:self-auto" role="group" aria-label={messages.nav.languageLabel}>
               {Object.values(LOCALES).map((loc) => (
                 <button
@@ -206,6 +205,7 @@ export function AppShell({ children }) {
                 </button>
               ))}
             </div>
+            <span>© {new Date().getFullYear()} Tashkent Grill House · USD</span>
           </div>
         </div>
       </footer>

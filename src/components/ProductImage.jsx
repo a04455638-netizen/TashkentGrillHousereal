@@ -2,11 +2,13 @@
 
 import Image from "next/image";
 import { useState } from "react";
+import { UtensilsCrossed } from "lucide-react";
 import { getImageSourceLabel } from "@/lib/format";
+import { useLanguage } from "@/components/LanguageProvider";
 
 /**
- * Optimized Next.js Image wrapper with graceful fallback to local category
- * SVG placeholder if an image ever fails to load.
+ * Optimized Next.js Image wrapper with graceful fallback to a localized
+ * category placeholder card if an image is missing or fails to load.
  */
 export function ProductImage({
   src,
@@ -18,12 +20,35 @@ export function ProductImage({
   className = "",
   showSourceTag = false,
 }) {
+  const { tCategory } = useLanguage();
   const fallbackSrc = `/images/menu/placeholders/${categoryId}.svg`;
   const [imgSrc, setImgSrc] = useState(src || fallbackSrc);
   const [didFallback, setDidFallback] = useState(false);
 
-  const isSvg = imgSrc.endsWith(".svg");
+  const isSvg = !imgSrc || imgSrc.endsWith(".svg");
   const effectiveSource = didFallback ? "placeholder" : imageSource;
+
+  if (isSvg) {
+    const locCatName = tCategory({ id: categoryId, slug: categoryId, name: categoryId })?.name || "Tashkent Grill House";
+    return (
+      <div
+        role="img"
+        aria-label={alt || locCatName}
+        className={`relative flex h-full w-full flex-col items-center justify-center bg-gradient-to-br from-[#23201c] via-[#1b1917] to-[#141312] p-4 text-center ${className}`}
+      >
+        <div className="pointer-events-none absolute inset-3 rounded-2xl border border-[#C6A267]/20" />
+        <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#C6A267]/35 bg-[#C6A267]/10 text-[#C6A267]">
+          <UtensilsCrossed className="h-5 w-5" />
+        </div>
+        <p className="mt-3 line-clamp-2 max-w-[85%] text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
+          {locCatName}
+        </p>
+        <p className="mt-1 font-serif text-xs tracking-wide text-[#F8F3EA]/55">
+          Tashkent Grill House
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-[#1b1917]">
@@ -33,7 +58,6 @@ export function ProductImage({
         fill
         priority={priority}
         sizes={sizes}
-        unoptimized={isSvg}
         onError={() => {
           if (!didFallback) {
             setDidFallback(true);

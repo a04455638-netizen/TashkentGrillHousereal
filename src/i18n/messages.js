@@ -100,6 +100,10 @@ export const MESSAGES = {
       browseFullMenu: "Browse Full Menu",
       homeAriaLabel: "Tashkent Grill House Home",
       methodLabel: "Method",
+      addItemAria: "Add {name} to cart",
+      decreaseItemAria: "Decrease quantity of {name}",
+      increaseItemAria: "Increase quantity of {name}",
+      unavailablePriceAria: "{name} unavailable until price is confirmed",
     },
     statuses: {
       pending: "Payment Pending",
@@ -224,6 +228,7 @@ export const MESSAGES = {
     },
     menu: {
       title: "Our Menu",
+      categoriesAriaLabel: "Menu categories",
       transparencyNotePrefix: "Items marked",
       transparencyNoteStrong: "Price Pending",
       transparencyNoteSuffix:
@@ -231,6 +236,8 @@ export const MESSAGES = {
     },
     product: {
       menuDescription: "Menu Description",
+      allergenNotice:
+        "Dishes may contain allergens. Please inform your server of any food allergies or dietary restrictions.",
       quantity: "Quantity",
       decreaseQty: "Decrease quantity",
       increaseQty: "Increase quantity",
@@ -513,6 +520,10 @@ export const MESSAGES = {
       browseFullMenu: "Toʻliq menyuni koʻrish",
       homeAriaLabel: "Tashkent Grill House bosh sahifa",
       methodLabel: "Usul",
+      addItemAria: "{name} ni savatga qoʻshish",
+      decreaseItemAria: "{name} miqdorini kamaytirish",
+      increaseItemAria: "{name} miqdorini oshirish",
+      unavailablePriceAria: "{name} narxi tasdiqlanguncha mavjud emas",
     },
     statuses: {
       pending: "Toʻlov kutilmoqda",
@@ -637,6 +648,7 @@ export const MESSAGES = {
     },
     menu: {
       title: "Bizning menyu",
+      categoriesAriaLabel: "Menyu boʻlimlari",
       transparencyNotePrefix: "Belgilangan taomlar:",
       transparencyNoteStrong: "Narx kutilmoqda",
       transparencyNoteSuffix:
@@ -644,6 +656,8 @@ export const MESSAGES = {
     },
     product: {
       menuDescription: "Taom tavsifi",
+      allergenNotice:
+        "Taomlarda allergenlar boʻlishi mumkin. Allergiya yoki parhez cheklovlaringiz haqida restoranga xabar bering.",
       quantity: "Miqdor",
       decreaseQty: "Miqdorni kamaytirish",
       increaseQty: "Miqdorni oshirish",
@@ -926,6 +940,10 @@ export const MESSAGES = {
       browseFullMenu: "Открыть всё меню",
       homeAriaLabel: "Tashkent Grill House — Главная",
       methodLabel: "Способ",
+      addItemAria: "Добавить {name} в корзину",
+      decreaseItemAria: "Уменьшить количество: {name}",
+      increaseItemAria: "Увеличить количество: {name}",
+      unavailablePriceAria: "{name} недоступно до подтверждения цены",
     },
     statuses: {
       pending: "Ожидание оплаты",
@@ -1050,6 +1068,7 @@ export const MESSAGES = {
     },
     menu: {
       title: "Наше меню",
+      categoriesAriaLabel: "Категории меню",
       transparencyNotePrefix: "Блюда с отметкой",
       transparencyNoteStrong: "Цена уточняется",
       transparencyNoteSuffix:
@@ -1057,6 +1076,8 @@ export const MESSAGES = {
     },
     product: {
       menuDescription: "Описание блюда",
+      allergenNotice:
+        "Блюда могут содержать аллергены. Пожалуйста, сообщите персоналу о любых пищевых аллергиях или ограничениях.",
       quantity: "Количество",
       decreaseQty: "Уменьшить количество",
       increaseQty: "Увеличить количество",

@@ -278,7 +278,7 @@ export function CartClient() {
                             haptic("light");
                             decrementItem(item.lineKey);
                           }}
-                          aria-label={`Decrease quantity of ${item.name}`}
+                          aria-label={messages.common.decreaseItemAria.replace("{name}", tProduct(item).name)}
                           className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#171717] shadow-xs transition-colors hover:text-[#E97824] dark:bg-[#242220] dark:text-[#F8F3EA] sm:h-9 sm:w-9"
                         >
                           <Minus className="h-3.5 w-3.5" />
@@ -298,7 +298,7 @@ export function CartClient() {
                             incrementItem(item.lineKey);
                           }}
                           disabled={item.quantity >= 99}
-                          aria-label={`Increase quantity of ${item.name}`}
+                          aria-label={messages.common.increaseItemAria.replace("{name}", tProduct(item).name)}
                           className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white text-[#171717] shadow-xs transition-colors hover:text-[#E97824] disabled:opacity-40 dark:bg-[#242220] dark:text-[#F8F3EA] sm:h-9 sm:w-9"
                         >
                           <Plus className="h-3.5 w-3.5" />

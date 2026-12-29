@@ -17,7 +17,6 @@ import {
   Flame,
   Ban,
 } from "lucide-react";
-import { RESTAURANT_INFO } from "@/data/restaurant";
 import { ProductImage } from "@/components/ProductImage";
 import { ProductCard } from "@/components/ProductCard";
 import { useCartStore } from "@/stores/cartStore";
@@ -102,7 +101,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
             <ProductImage
               key={activeImage}
               src={activeImage}
-              alt={item.name}
+              alt={locItem.name}
               categoryId={item.categoryId}
               imageSource={item.imageSource}
               priority
@@ -134,7 +133,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                       haptic("selection");
                       setActiveImage(imgPath);
                     }}
-                    aria-label={`View photo ${idx + 1} of ${item.name}`}
+                    aria-label={`${locItem.name} — ${idx + 1}`}
                     className={`relative aspect-[4/3] w-24 overflow-hidden rounded-2xl border-2 transition-all ${
                       selected
                         ? "border-[#E97824] shadow-md"
@@ -143,7 +142,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                   >
                     <ProductImage
                       src={imgPath}
-                      alt={`${item.name} photo ${idx + 1}`}
+                      alt={`${locItem.name} — ${idx + 1}`}
                       categoryId={item.categoryId}
                       imageSource={item.imageSource}
                       sizes="96px"
@@ -223,7 +222,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
               </p>
               <p className="mt-3 flex items-start gap-2 border-t border-[#171717]/8 pt-2.5 text-[11px] text-[#756b60] dark:border-[#F8F3EA]/8 dark:text-[#9e9589]">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C6A267]" />
-                <span>{RESTAURANT_INFO.allergenNotice}</span>
+                <span>{messages.product.allergenNotice}</span>
               </p>
             </div>
           </div>
@@ -244,7 +243,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                         setQuantity((q) => Math.max(1, q - 1));
                       }}
                       disabled={quantity <= 1}
-                      aria-label="Decrease quantity"
+                      aria-label={messages.product.decreaseQty}
                       className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#171717]/15 text-[#171717] transition-colors hover:border-[#E97824] hover:text-[#E97824] disabled:opacity-40 dark:border-[#F8F3EA]/15 dark:text-[#F8F3EA]"
                     >
                       <Minus className="h-4 w-4" />
@@ -261,7 +260,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                         haptic("light");
                         setQuantity((q) => Math.min(99, q + 1));
                       }}
-                      aria-label="Increase quantity"
+                      aria-label={messages.product.increaseQty}
                       className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#171717]/15 text-[#171717] transition-colors hover:border-[#E97824] hover:text-[#E97824] dark:border-[#F8F3EA]/15 dark:text-[#F8F3EA]"
                     >
                       <Plus className="h-4 w-4" />

@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Lock, Mail, ArrowRight, KeyRound, CheckCircle2, AlertCircle, Globe } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useLanguage } from "@/components/LanguageProvider";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { ADMIN_LOCALES, getAdminMessages } from "@/lib/admin/i18n";
 
@@ -16,6 +17,7 @@ export function AdminLoginClient() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/admin";
 
+  const { setLocale: setGlobalLocale } = useLanguage();
   const [locale, setLocaleState] = useState("en");
   const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
@@ -29,16 +31,19 @@ export function AdminLoginClient() {
       const saved = window.localStorage.getItem(ADMIN_LOCALE_KEY);
       if (saved === "en" || saved === "uz" || saved === "ru") {
         setLocaleState(saved);
+        setGlobalLocale(saved);
       }
     } catch {
       // Ignore storage errors
     }
-  }, []);
+  }, [setGlobalLocale]);
 
   const setLocale = (next) => {
     setLocaleState(next);
+    setGlobalLocale(next);
     try {
       window.localStorage.setItem(ADMIN_LOCALE_KEY, next);
+      document.documentElement.lang = next;
     } catch {
       // Ignore storage errors
     }

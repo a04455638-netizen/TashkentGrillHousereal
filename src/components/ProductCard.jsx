@@ -173,7 +173,7 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
                 <button
                   type="button"
                   onClick={handleDecrement}
-                  aria-label={`Decrease quantity of ${item.name}`}
+                  aria-label={messages.common.decreaseItemAria.replace("{name}", locProduct.name)}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/15 active:scale-95"
                 >
                   <Minus className="h-3.5 w-3.5" />
@@ -189,7 +189,7 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
                 <button
                   type="button"
                   onClick={handleIncrement}
-                  aria-label={`Increase quantity of ${item.name}`}
+                  aria-label={messages.common.increaseItemAria.replace("{name}", locProduct.name)}
                   className="inline-flex h-8 w-8 items-center justify-center rounded-full transition-colors hover:bg-white/15 active:scale-95"
                 >
                   <Plus className="h-3.5 w-3.5" />
@@ -202,10 +202,10 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
                 disabled={!isOrderable}
                 aria-label={
                   isOrderable
-                    ? `Add ${item.name} to cart`
+                    ? messages.common.addItemAria.replace("{name}", locProduct.name)
                     : isSoldOut
-                    ? `${item.name} — ${messages.common.soldOut}`
-                    : `${item.name} unavailable until price is confirmed`
+                    ? `${locProduct.name} — ${messages.common.soldOut}`
+                    : messages.common.unavailablePriceAria.replace("{name}", locProduct.name)
                 }
                 className={
                   isOrderable

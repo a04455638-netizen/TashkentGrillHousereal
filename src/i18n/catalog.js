@@ -725,10 +725,16 @@ export function localizeCategory(cat, locale = "en") {
 }
 
 const PRODUCT_NAME_INDEX = new Map();
+const PRODUCT_SLUG_INDEX = new Map();
 for (const item of MENU_ITEMS) {
-  if (item?.id && item?.name && PRODUCT_TRANSLATIONS[item.id]) {
-    const k = item.name.trim().toLowerCase();
-    if (!PRODUCT_NAME_INDEX.has(k)) PRODUCT_NAME_INDEX.set(k, item.id);
+  if (item?.id && PRODUCT_TRANSLATIONS[item.id]) {
+    if (item.name) {
+      const k = item.name.trim().toLowerCase();
+      if (!PRODUCT_NAME_INDEX.has(k)) PRODUCT_NAME_INDEX.set(k, item.id);
+    }
+    if (item.slug && !PRODUCT_SLUG_INDEX.has(item.slug)) {
+      PRODUCT_SLUG_INDEX.set(item.slug, item.id);
+    }
   }
 }
 
@@ -751,6 +757,7 @@ export function localizeProduct(item, locale = "en") {
     (item.id && PRODUCT_TRANSLATIONS[item.id] && item.id) ||
     (item.product_id && PRODUCT_TRANSLATIONS[item.product_id] && item.product_id) ||
     (item.slug && PRODUCT_TRANSLATIONS[item.slug] && item.slug) ||
+    (item.slug && PRODUCT_SLUG_INDEX.get(item.slug)) ||
     (item.name && PRODUCT_NAME_INDEX.get(String(item.name).trim().toLowerCase())) ||
     null;
   const fb = fallbackKey ? PRODUCT_TRANSLATIONS[fallbackKey]?.[loc] || {} : {};

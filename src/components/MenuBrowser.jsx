@@ -154,7 +154,7 @@ export function MenuBrowser({ categories, items }) {
             <button
               type="button"
               onClick={() => setSearchQuery("")}
-              aria-label="Clear search"
+              aria-label={messages.common.clearSearch}
               className="absolute right-3 top-1/2 inline-flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-[#171717]/8 text-[#4e473f] hover:bg-[#E97824]/15 hover:text-[#E97824] dark:bg-[#F8F3EA]/10 dark:text-[#d4cbc0]"
             >
               <X className="h-3.5 w-3.5" />
@@ -164,7 +164,7 @@ export function MenuBrowser({ categories, items }) {
 
         <div
           role="tablist"
-          aria-label="Menu categories"
+          aria-label={messages.menu.categoriesAriaLabel}
           className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
         >
           <button

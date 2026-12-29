@@ -41,7 +41,7 @@ export function ProfileClient() {
         <section className="flex flex-col items-start justify-between gap-4 rounded-3xl border border-[#C6A267]/30 bg-white p-5 shadow-sm dark:border-[#C6A267]/25 dark:bg-[#201f1e] sm:flex-row sm:items-center sm:p-6">
           <BrandMark size="card" />
           <p className="text-xs font-medium text-[#655c52] dark:text-[#a89f93]">
-            {RESTAURANT_INFO.address.city}, {RESTAURANT_INFO.address.state} · 100% Halal
+            {RESTAURANT_INFO.address.city}, {RESTAURANT_INFO.address.state} · {messages.home.halalLabel}
           </p>
         </section>
 
