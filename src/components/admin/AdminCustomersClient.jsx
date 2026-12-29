@@ -5,9 +5,12 @@ import { Search, Users, Phone, ChevronDown, ChevronUp } from "lucide-react";
 import { formatUSD } from "@/lib/format";
 import { formatChicagoDateTime } from "@/lib/admin/timezone";
 import { useToast } from "@/components/ToastProvider";
+import { useAdminLocale } from "@/components/admin/AdminShell";
 
 export function AdminCustomersClient() {
   const { showToast } = useToast();
+  const { t } = useAdminLocale();
+  const cTxt = t.customers;
   const [aggregated, setAggregated] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -71,11 +74,11 @@ export function AdminCustomersClient() {
     <div className="space-y-6">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-          Owner & Manager Access Only
+          {cTxt.eyebrow}
         </p>
-        <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">Customers</h1>
+        <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">{cTxt.title}</h1>
         <p className="mt-1 text-xs text-[#756b60]">
-          {rows.length} customer record{rows.length === 1 ? "" : "s"} in Supabase.
+          {cTxt.recordsCount.replace("{count}", String(rows.length))}
         </p>
       </div>
 
@@ -85,7 +88,7 @@ export function AdminCustomersClient() {
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search customer name, phone, or Telegram username..."
+          placeholder={cTxt.searchPlaceholder}
           className="w-full rounded-2xl border border-[#171717]/12 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
         />
       </div>
@@ -95,9 +98,9 @@ export function AdminCustomersClient() {
       ) : rows.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-[#171717]/20 bg-white/60 p-12 text-center dark:border-[#F8F3EA]/20 dark:bg-[#201f1e]/60">
           <Users className="mx-auto h-10 w-10 text-[#C6A267]" />
-          <p className="mt-3 font-serif text-xl font-semibold">No customers yet</p>
+          <p className="mt-3 font-serif text-xl font-semibold">{cTxt.emptyTitle}</p>
           <p className="mt-1 text-xs text-[#756b60]">
-            Customers appear automatically after placing an order.
+            {cTxt.emptySubtitle}
           </p>
         </div>
       ) : (
@@ -128,11 +131,11 @@ export function AdminCustomersClient() {
 
                   <div className="flex items-center gap-5 text-right text-xs">
                     <div>
-                      <p className="text-[10px] uppercase text-[#756b60]">Orders</p>
+                      <p className="text-[10px] uppercase text-[#756b60]">{cTxt.ordersCol}</p>
                       <p className="text-base font-bold">{c.totalOrders}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] uppercase text-[#756b60]">Approved Spend</p>
+                      <p className="text-[10px] uppercase text-[#756b60]">{cTxt.spendCol}</p>
                       <p className="text-base font-bold text-[#E97824]">
                         {formatUSD(c.totalApprovedCents) || "$0.00"}
                       </p>
@@ -144,17 +147,17 @@ export function AdminCustomersClient() {
                 {isOpen && (
                   <div className="border-t border-[#171717]/10 bg-[#F8F3EA]/50 p-4 dark:border-[#F8F3EA]/10 dark:bg-[#171717]">
                     <p className="text-[11px] font-bold uppercase tracking-wider text-[#C6A267]">
-                      Order History · Last: {formatChicagoDateTime(c.lastOrderAt)}
+                      {cTxt.historyLabel} {formatChicagoDateTime(c.lastOrderAt)}
                     </p>
                     {c.orders.length === 0 ? (
-                      <p className="mt-2 text-xs text-[#756b60]">No orders placed yet.</p>
+                      <p className="mt-2 text-xs text-[#756b60]">{cTxt.noOrders}</p>
                     ) : (
                       <ul className="mt-2 divide-y divide-[#171717]/8 text-xs dark:divide-[#F8F3EA]/8">
                         {c.orders.map((o) => (
                           <li key={o.id} className="flex items-center justify-between py-2">
                             <span className="font-mono font-bold">{o.order_number}</span>
                             <span className="text-[#756b60]">{formatChicagoDateTime(o.created_at)}</span>
-                            <span className="capitalize">{o.status}</span>
+                            <span>{t.statuses[o.status] || o.status}</span>
                             <span className="font-bold text-[#E97824]">{formatUSD(o.total_cents)}</span>
                           </li>
                         ))}

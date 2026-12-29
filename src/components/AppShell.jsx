@@ -72,7 +72,7 @@ export function AppShell({ children }) {
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-3 sm:gap-4 sm:px-6 lg:px-8">
           <Link
             href="/"
-            aria-label="Tashkent Grill House Home"
+            aria-label={messages.common.homeAriaLabel}
             className="shrink-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#E97824]"
           >
             <BrandMark size="header" />
@@ -80,7 +80,7 @@ export function AppShell({ children }) {
 
           {/* Desktop Navigation */}
           <nav
-            aria-label="Main navigation"
+            aria-label={messages.nav.mainNavLabel}
             className="hidden items-center gap-1 md:flex"
           >
             {NAV_ITEMS.filter((n) => n.key !== "cart").map((nav) => {
@@ -111,7 +111,7 @@ export function AppShell({ children }) {
           <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             {isTelegram && (
               <span className="hidden rounded-full border border-[#C6A267]/40 bg-[#C6A267]/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#C6A267] lg:inline-flex">
-                Telegram App
+                {messages.nav.telegramApp}
               </span>
             )}
 
@@ -119,7 +119,7 @@ export function AppShell({ children }) {
 
             <Link
               href="/cart"
-              aria-label={`Shopping bag with ${cartCount} items`}
+              aria-label={messages.nav.cartAriaLabel.replace("{count}", String(cartCount))}
               className="relative inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-[#171717] px-2.5 text-sm font-medium text-[#F8F3EA] transition-all hover:bg-[#E97824] dark:bg-[#E97824] dark:text-white dark:hover:bg-[#d46515] sm:gap-2 sm:px-3.5"
             >
               <ShoppingBag className="h-4 w-4 shrink-0" />
@@ -172,7 +172,7 @@ export function AppShell({ children }) {
 
           <div className="space-y-2.5">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-              Navigation
+              {messages.nav.navigation}
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
               {NAV_ITEMS.map((nav) => (
@@ -190,7 +190,7 @@ export function AppShell({ children }) {
         <div className="mx-auto mt-8 max-w-7xl border-t border-[#171717]/10 px-4 pt-5 text-xs text-[#756b60] dark:border-[#F8F3EA]/10 dark:text-[#8d8479] sm:px-6 lg:px-8">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <span>© {new Date().getFullYear()} Tashkent Grill House. · USD</span>
-            <div className="inline-flex items-center gap-1 self-start rounded-full border border-[#171717]/12 bg-white/70 p-1 dark:border-[#F8F3EA]/12 dark:bg-[#201f1e] sm:self-auto" role="group" aria-label="Language selector">
+            <div className="inline-flex items-center gap-1 self-start rounded-full border border-[#171717]/12 bg-white/70 p-1 dark:border-[#F8F3EA]/12 dark:bg-[#201f1e] sm:self-auto" role="group" aria-label={messages.nav.languageLabel}>
               {Object.values(LOCALES).map((loc) => (
                 <button
                   key={loc.code}
@@ -246,7 +246,7 @@ export function AppShell({ children }) {
 
       {/* Mobile Bottom Navigation */}
       <nav
-        aria-label="Mobile navigation"
+        aria-label={messages.nav.mobileNavLabel}
         className="safe-bottom fixed inset-x-0 bottom-0 z-40 border-t border-[#171717]/10 bg-[#F8F3EA]/94 backdrop-blur-xl dark:border-[#F8F3EA]/10 dark:bg-[#171717]/94 md:hidden"
       >
         <div className="grid h-[64px] grid-cols-5 items-center px-1.5">

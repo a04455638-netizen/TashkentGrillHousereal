@@ -5,8 +5,11 @@ import Image from "next/image";
 import { AnimatePresence, motion } from "motion/react";
 import { X, ChevronLeft, ChevronRight, Expand } from "lucide-react";
 import { GALLERY_CATEGORIES, RESTAURANT_GALLERY } from "@/data/gallery";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function RestaurantGallery() {
+  const { messages } = useLanguage();
+  const g = messages.gallery;
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [activeIndex, setActiveIndex] = useState(null);
   const pointerStartX = useRef(null);
@@ -74,24 +77,23 @@ export function RestaurantGallery() {
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            Our Atmosphere
+            {g.eyebrow}
           </p>
           <h2
             id="gallery-heading"
             className="mt-1 font-serif text-3xl font-semibold tracking-tight text-[#171717] dark:text-[#F8F3EA] sm:text-4xl"
           >
-            Inside Tashkent Grill House
+            {g.title}
           </h2>
           <p className="mt-1.5 max-w-xl text-sm text-[#655c52] dark:text-[#a89f93]">
-            Authentic photographs of our dining hall, seating areas, heritage
-            mural, and storefront in Naperville.
+            {g.subtitle}
           </p>
         </div>
 
         {/* Filter Chips */}
         <div
           role="tablist"
-          aria-label="Gallery categories"
+          aria-label={g.ariaLabel}
           className="no-scrollbar -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
         >
           {GALLERY_CATEGORIES.map((cat) => {
@@ -119,7 +121,7 @@ export function RestaurantGallery() {
                     transition={{ type: "spring", stiffness: 400, damping: 32 }}
                   />
                 )}
-                <span className="relative z-10">{cat.label}</span>
+                <span className="relative z-10">{g[`cat_${cat.id}`] || cat.label}</span>
               </button>
             );
           })}
@@ -130,6 +132,8 @@ export function RestaurantGallery() {
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {visiblePhotos.map((photo, index) => {
           const isWide = photo.category === "branding";
+          const title = g[`${photo.id}_title`] || photo.title;
+          const categoryLabel = g[`${photo.id}_label`] || photo.categoryLabel;
           return (
             <motion.button
               key={photo.id}
@@ -139,7 +143,7 @@ export function RestaurantGallery() {
               viewport={{ once: true, amount: 0.05 }}
               transition={{ duration: 0.22, delay: Math.min(index * 0.03, 0.12) }}
               onClick={() => setActiveIndex(index)}
-              aria-label={`View ${photo.title} in fullscreen`}
+              aria-label={g.viewFullscreen.replace("{title}", title)}
               className={`group relative overflow-hidden rounded-3xl border border-[#171717]/10 text-left shadow-sm transition-all hover:-translate-y-0.5 hover:border-[#C6A267]/55 hover:shadow-xl dark:border-[#F8F3EA]/10 ${
                 isWide
                   ? "sm:col-span-2 lg:col-span-3 flex min-h-[200px] flex-col items-center justify-center bg-white p-8 dark:bg-[#201f1e]"
@@ -151,24 +155,24 @@ export function RestaurantGallery() {
                   <div className="relative h-16 w-full max-w-[320px] sm:h-20 sm:max-w-[380px]">
                     <Image
                       src={photo.src}
-                      alt={photo.title}
+                      alt={title}
                       fill
                       sizes="(max-width: 640px) 320px, 380px"
                       className="object-contain object-center transition-transform duration-500 group-hover:scale-[1.03]"
                     />
                   </div>
                   <p className="mt-5 text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-                    {photo.categoryLabel}
+                    {categoryLabel}
                   </p>
                   <p className="mt-1 font-serif text-xl font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                    {photo.title}
+                    {title}
                   </p>
                 </>
               ) : (
                 <>
                   <Image
                     src={photo.src}
-                    alt={photo.title}
+                    alt={title}
                     fill
                     sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 33vw"
                     className={
@@ -180,10 +184,10 @@ export function RestaurantGallery() {
                   <div className="absolute inset-0 bg-gradient-to-t from-[#171717]/85 via-transparent to-transparent opacity-90 transition-opacity group-hover:opacity-100" />
                   <div className="absolute inset-x-0 bottom-0 p-4">
                     <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-                      {photo.categoryLabel}
+                      {categoryLabel}
                     </p>
                     <p className="mt-0.5 font-serif text-xl font-semibold text-[#F8F3EA]">
-                      {photo.title}
+                      {title}
                     </p>
                   </div>
                 </>
@@ -206,7 +210,7 @@ export function RestaurantGallery() {
             transition={{ duration: 0.2 }}
             role="dialog"
             aria-modal="true"
-            aria-label={activePhoto.title}
+            aria-label={g[`${activePhoto.id}_title`] || activePhoto.title}
             className="fixed inset-0 z-50 flex flex-col justify-between bg-[#0f0f0f]/96 p-4 text-[#F8F3EA] backdrop-blur-md sm:p-6"
             onPointerDown={handlePointerDown}
             onPointerUp={handlePointerUp}
@@ -215,16 +219,16 @@ export function RestaurantGallery() {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-                  {activePhoto.categoryLabel} · {activeIndex + 1} / {visiblePhotos.length}
+                  {g[`${activePhoto.id}_label`] || activePhoto.categoryLabel} · {activeIndex + 1} / {visiblePhotos.length}
                 </p>
                 <h3 className="font-serif text-xl font-semibold sm:text-2xl">
-                  {activePhoto.title}
+                  {g[`${activePhoto.id}_title`] || activePhoto.title}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={closeViewer}
-                aria-label="Close fullscreen gallery"
+                aria-label={g.closeViewer}
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#F8F3EA]/20 bg-white/10 text-[#F8F3EA] transition-colors hover:border-[#E97824] hover:bg-[#E97824]"
               >
                 <X className="h-5 w-5" />
@@ -239,7 +243,7 @@ export function RestaurantGallery() {
                   e.stopPropagation();
                   showPrev();
                 }}
-                aria-label="Previous photo"
+                aria-label={g.prevPhoto}
                 className="absolute left-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#F8F3EA]/20 bg-[#171717]/75 text-[#F8F3EA] backdrop-blur-sm transition-colors hover:border-[#E97824] hover:bg-[#E97824] sm:left-4"
               >
                 <ChevronLeft className="h-5 w-5" />
@@ -255,7 +259,7 @@ export function RestaurantGallery() {
               >
                 <Image
                   src={activePhoto.src}
-                  alt={activePhoto.title}
+                  alt={g[`${activePhoto.id}_title`] || activePhoto.title}
                   fill
                   sizes="100vw"
                   className="object-contain object-center select-none"
@@ -269,7 +273,7 @@ export function RestaurantGallery() {
                   e.stopPropagation();
                   showNext();
                 }}
-                aria-label="Next photo"
+                aria-label={g.nextPhoto}
                 className="absolute right-2 z-10 inline-flex h-11 w-11 items-center justify-center rounded-full border border-[#F8F3EA]/20 bg-[#171717]/75 text-[#F8F3EA] backdrop-blur-sm transition-colors hover:border-[#E97824] hover:bg-[#E97824] sm:right-4"
               >
                 <ChevronRight className="h-5 w-5" />
@@ -279,10 +283,10 @@ export function RestaurantGallery() {
             {/* Caption */}
             <div className="mx-auto max-w-2xl text-center">
               <p className="text-xs leading-relaxed text-[#d4cbc0] sm:text-sm">
-                {activePhoto.caption}
+                {g[`${activePhoto.id}_caption`] || activePhoto.caption}
               </p>
               <p className="mt-1 text-[10px] text-[#8d8479]">
-                Swipe left or right, or use arrow keys to browse
+                {g.swipeHint}
               </p>
             </div>
           </motion.div>

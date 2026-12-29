@@ -4,31 +4,18 @@ import { PauseCircle } from "lucide-react";
 import { useLanguage } from "@/components/LanguageProvider";
 import { getAvailabilityBlockedMessage } from "@/lib/availability";
 
-const BANNER_TITLES = {
-  paused: {
-    en: "Ordering Temporarily Paused",
-    ru: "Приём заказов временно приостановлен",
-    uz: "Buyurtmalar vaqtincha to‘xtatilgan",
-  },
-  closed: {
-    en: "Restaurant Currently Closed",
-    ru: "Ресторан сейчас закрыт",
-    uz: "Restoran hozir yopiq",
-  },
-  pickup_disabled: {
-    en: "Pickup Temporarily Unavailable",
-    ru: "Самовывоз временно недоступен",
-    uz: "Olib ketish vaqtincha mavjud emas",
-  },
-};
-
 export function OrderingPausedBanner({ availability, variant = "card" }) {
-  const { locale } = useLanguage();
+  const { locale, messages } = useLanguage();
   if (!availability || availability.canOrder !== false) return null;
 
   const reason = availability.reason || "paused";
   const loc = String(locale || "en").toLowerCase().slice(0, 2);
-  const title = BANNER_TITLES[reason]?.[loc] || BANNER_TITLES.paused.en;
+  const title =
+    reason === "closed"
+      ? messages.availability.closedTitle
+      : reason === "pickup_disabled"
+      ? messages.availability.pickupDisabledTitle
+      : messages.availability.pausedTitle;
   const message = getAvailabilityBlockedMessage(reason, loc);
 
   if (variant === "bar") {

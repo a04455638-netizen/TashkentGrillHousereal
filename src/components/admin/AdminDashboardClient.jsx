@@ -73,30 +73,31 @@ export function AdminDashboardClient({
       });
       if (!res.ok) {
         const d = await res.json();
-        showToast(d.error || "Unable to update ordering status.", "error");
+        showToast(d.error || t.dashboard.updateStatusError, "error");
         return;
       }
       setIsOpen(effectiveIsOpen);
       setPaused(nextPaused);
       setPickupEnabled(effectivePickupEnabled);
       await refreshAvailability();
-      showToast(nextPaused ? "Ordering paused." : "Ordering resumed.");
+      showToast(nextPaused ? t.dashboard.orderingPausedToast : t.dashboard.orderingResumedToast);
     } finally {
       setSavingPause(false);
     }
   };
 
+  const d = t.dashboard;
   const kpis = [
-    { label: "Today's Orders", value: stats.todayOrders, icon: ClipboardList },
-    { label: "Today's Revenue", value: formatUSD(stats.todayRevenueCents) || "$0.00", icon: TrendingUp },
-    { label: "Weekly Revenue", value: formatUSD(stats.weekRevenueCents) || "$0.00", icon: TrendingUp },
-    { label: "Monthly Revenue", value: formatUSD(stats.monthRevenueCents) || "$0.00", icon: TrendingUp },
-    { label: "Pending Payments", value: stats.pendingPayments, icon: ShieldCheck, highlight: stats.pendingPayments > 0 },
-    { label: "Active Orders", value: stats.activeOrders, icon: Clock },
-    { label: "Completed Orders", value: stats.completedOrders, icon: CheckCircle2 },
-    { label: "Cancelled Orders", value: stats.cancelledOrders, icon: XCircle },
-    { label: "Total Customers", value: stats.totalCustomers, icon: Users },
-    { label: "Available Products", value: `${stats.availableProducts} / ${stats.totalProducts}`, icon: UtensilsCrossed },
+    { label: d.todayOrders, value: stats.todayOrders, icon: ClipboardList },
+    { label: d.todayRevenue, value: formatUSD(stats.todayRevenueCents) || "$0.00", icon: TrendingUp },
+    { label: d.weeklyRevenue, value: formatUSD(stats.weekRevenueCents) || "$0.00", icon: TrendingUp },
+    { label: d.monthlyRevenue, value: formatUSD(stats.monthRevenueCents) || "$0.00", icon: TrendingUp },
+    { label: d.pendingPayments, value: stats.pendingPayments, icon: ShieldCheck, highlight: stats.pendingPayments > 0 },
+    { label: d.activeOrders, value: stats.activeOrders, icon: Clock },
+    { label: d.completedOrders, value: stats.completedOrders, icon: CheckCircle2 },
+    { label: d.cancelledOrders, value: stats.cancelledOrders, icon: XCircle },
+    { label: d.totalCustomers, value: stats.totalCustomers, icon: Users },
+    { label: d.availableProducts, value: `${stats.availableProducts} / ${stats.totalProducts}`, icon: UtensilsCrossed },
   ];
 
   return (
@@ -105,10 +106,10 @@ export function AdminDashboardClient({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            Live Supabase Data · America/Chicago
+            {d.eyebrow}
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">
-            Dashboard
+            {d.title}
           </h1>
         </div>
 
@@ -132,12 +133,12 @@ export function AdminDashboardClient({
               }`}
             />
             {!effectiveIsOpen
-              ? "Restaurant Closed"
+              ? t.common.restaurantClosed
               : effectivePaused
-              ? "Ordering Paused"
+              ? t.common.orderingPaused
               : !effectivePickupEnabled
-              ? "Pickup Disabled"
-              : "Open for Orders"}
+              ? t.common.pickupDisabled
+              : t.common.openForOrders}
           </span>
 
           <Link
@@ -145,7 +146,7 @@ export function AdminDashboardClient({
             className="inline-flex items-center gap-1.5 rounded-full border border-[#171717]/12 bg-white px-3.5 py-1.5 text-xs font-semibold hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
           >
             <Activity className="h-3.5 w-3.5 text-emerald-500" />
-            <span>System Health</span>
+            <span>{d.systemHealth}</span>
           </Link>
         </div>
       </div>
@@ -221,8 +222,8 @@ export function AdminDashboardClient({
         <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e] lg:col-span-8">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-serif text-2xl font-semibold">Approved Revenue</h2>
-              <p className="text-xs text-[#756b60]">Real approved payments only (America/Chicago)</p>
+              <h2 className="font-serif text-2xl font-semibold">{d.approvedRevenue}</h2>
+              <p className="text-xs text-[#756b60]">{d.approvedRevenueSub}</p>
             </div>
             <div className="flex gap-1 rounded-full bg-[#F8F3EA] p-1 dark:bg-[#171717]">
               {["daily", "weekly", "monthly"].map((r) => (
@@ -230,21 +231,21 @@ export function AdminDashboardClient({
                   key={r}
                   type="button"
                   onClick={() => setChartRange(r)}
-                  className={`rounded-full px-3 py-1 text-xs font-semibold capitalize transition-colors ${
+                  className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                     chartRange === r
                       ? "bg-[#171717] text-[#F8F3EA] dark:bg-[#E97824] dark:text-white"
                       : "text-[#655c52] dark:text-[#a89f93]"
                   }`}
                 >
-                  {r}
+                  {d[r] || r}
                 </button>
               ))}
             </div>
           </div>
 
-          {series.every((d) => d.valueCents === 0) ? (
+          {series.every((dItem) => dItem.valueCents === 0) ? (
             <div className="mt-8 flex h-48 items-center justify-center rounded-2xl border border-dashed border-[#171717]/15 text-xs text-[#756b60] dark:border-[#F8F3EA]/15">
-              No approved payments recorded in this period yet.
+              {d.noPaymentsPeriod}
             </div>
           ) : (
             <div className="mt-6 flex h-48 items-end gap-2">
@@ -263,9 +264,9 @@ export function AdminDashboardClient({
         </section>
 
         <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e] lg:col-span-4">
-          <h2 className="font-serif text-2xl font-semibold">Most Ordered Dishes</h2>
+          <h2 className="font-serif text-2xl font-semibold">{d.mostOrdered}</h2>
           {topDishes.length === 0 ? (
-            <p className="mt-6 text-xs text-[#756b60]">No order items recorded yet.</p>
+            <p className="mt-6 text-xs text-[#756b60]">{d.noItemsYet}</p>
           ) : (
             <ul className="mt-4 space-y-2.5 text-sm">
               {topDishes.map((dish) => (
@@ -283,11 +284,11 @@ export function AdminDashboardClient({
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
           <div className="flex items-center justify-between">
-            <h2 className="font-serif text-xl font-semibold">Recent Orders</h2>
-            <Link href="/admin/orders" className="text-xs font-semibold text-[#E97824]">See all</Link>
+            <h2 className="font-serif text-xl font-semibold">{d.recentOrders}</h2>
+            <Link href="/admin/orders" className="text-xs font-semibold text-[#E97824]">{t.common.seeAll}</Link>
           </div>
           {recentOrders.length === 0 ? (
-            <p className="mt-4 text-xs text-[#756b60]">No orders yet.</p>
+            <p className="mt-4 text-xs text-[#756b60]">{d.noOrdersYet}</p>
           ) : (
             <ul className="mt-4 divide-y divide-[#171717]/8 text-xs dark:divide-[#F8F3EA]/8">
               {recentOrders.map((o) => (
@@ -298,7 +299,7 @@ export function AdminDashboardClient({
                   </div>
                   <div className="text-right">
                     <p className="font-bold text-[#E97824]">{formatUSD(o.total_cents)}</p>
-                    <p className="capitalize text-[#756b60]">{o.status}</p>
+                    <p className="text-[#756b60]">{t.statuses[o.status] || o.status}</p>
                   </div>
                 </li>
               ))}
@@ -308,11 +309,11 @@ export function AdminDashboardClient({
 
         <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
           <div className="flex items-center justify-between">
-            <h2 className="font-serif text-xl font-semibold">Recent Payments</h2>
-            <Link href="/admin/payments" className="text-xs font-semibold text-[#E97824]">See all</Link>
+            <h2 className="font-serif text-xl font-semibold">{d.recentPayments}</h2>
+            <Link href="/admin/payments" className="text-xs font-semibold text-[#E97824]">{t.common.seeAll}</Link>
           </div>
           {recentPayments.length === 0 ? (
-            <p className="mt-4 text-xs text-[#756b60]">No payment submissions yet.</p>
+            <p className="mt-4 text-xs text-[#756b60]">{d.noPaymentsYet}</p>
           ) : (
             <ul className="mt-4 divide-y divide-[#171717]/8 text-xs dark:divide-[#F8F3EA]/8">
               {recentPayments.map((p) => (
@@ -323,7 +324,7 @@ export function AdminDashboardClient({
                   </div>
                   <div className="text-right">
                     <p className="font-bold">{formatUSD(p.amount_cents)}</p>
-                    <p className="text-[10px] font-semibold uppercase text-[#C6A267]">{p.status}</p>
+                    <p className="text-[10px] font-semibold uppercase text-[#C6A267]">{t.statuses[p.status] || p.status}</p>
                   </div>
                 </li>
               ))}

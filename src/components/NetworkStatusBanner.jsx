@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { WifiOff } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 /**
  * Non-blocking offline banner informing customers when internet drops.
@@ -9,6 +10,7 @@ import { WifiOff } from "lucide-react";
  */
 export function NetworkStatusBanner() {
   const [offline, setOffline] = useState(false);
+  const { messages } = useLanguage();
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -31,7 +33,7 @@ export function NetworkStatusBanner() {
       className="flex items-center justify-center gap-2 bg-[#171717] px-4 py-2 text-center text-xs font-medium text-[#F8F3EA] dark:bg-[#E97824]"
     >
       <WifiOff className="h-3.5 w-3.5 shrink-0 text-[#E97824] dark:text-white" />
-      <span>You appear to be offline. Your bag is saved on this device.</span>
+      <span>{messages.common.offlineBanner}</span>
     </div>
   );
 }

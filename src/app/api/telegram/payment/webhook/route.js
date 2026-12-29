@@ -22,57 +22,58 @@ import {
   formatChicagoDateTime,
   isSameChicagoDay,
 } from "@/lib/admin/timezone";
+import {
+  ADMIN_BOT_TEXT,
+  formatBotStatus,
+  normalizeLocale,
+} from "@/lib/telegram/i18n";
 
-const REJECT_REASONS = [
-  "Payment not received",
-  "Incorrect amount",
-  "Invalid receipt",
-  "Unreadable receipt",
-  "Duplicate receipt",
-  "Other reason",
-];
-
-function adminHelpText() {
-  return [
-    "🔐 Tashkent Grill House — Admin Bot Commands",
-    "",
-    "/start — Welcome & quick status",
-    "/pending — Payments waiting for review",
-    "/orders — Active paid orders",
-    "/payments — Recent payment submissions",
-    "/today — Today's order & payment summary",
-    "/revenue — Approved revenue summary",
-    "/status — System & database check",
-    "/help — Show this command list",
-  ].join("\n");
+async function getAdminLocale(tgUser) {
+  if (!tgUser?.id) return "en";
+  try {
+    const admin = createAdminSupabaseClient();
+    if (admin) {
+      const { data } = await admin
+        .from("customers")
+        .select("preferred_locale")
+        .eq("telegram_user_id", tgUser.id)
+        .maybeSingle();
+      if (data?.preferred_locale) return normalizeLocale(data.preferred_locale);
+    }
+  } catch {
+    // Safe fallback
+  }
+  return normalizeLocale(tgUser.language_code);
 }
 
-function buildApproveConfirmKeyboard(submissionId) {
+function buildLanguageKeyboard() {
   return {
     inline_keyboard: [
       [
-        {
-          text: "✅ Yes, funds received",
-          callback_data: `pa:ay:${submissionId}`,
-        },
-      ],
-      [
-        {
-          text: "⬅️ Go back",
-          callback_data: `pa:bk:${submissionId}`,
-        },
+        { text: "🇺🇸 English", callback_data: "pa:setlang:en" },
+        { text: "🇺🇿 Oʻzbekcha", callback_data: "pa:setlang:uz" },
+        { text: "🇷🇺 Русский", callback_data: "pa:setlang:ru" },
       ],
     ],
   };
 }
 
-function buildRejectReasonKeyboard(submissionId) {
+function buildApproveConfirmKeyboard(submissionId, t) {
   return {
     inline_keyboard: [
-      ...REJECT_REASONS.map((label, idx) => [
+      [{ text: t.yesFunds, callback_data: `pa:ay:${submissionId}` }],
+      [{ text: t.goBack, callback_data: `pa:bk:${submissionId}` }],
+    ],
+  };
+}
+
+function buildRejectReasonKeyboard(submissionId, t) {
+  return {
+    inline_keyboard: [
+      ...t.rejectReasons.map((label, idx) => [
         { text: label, callback_data: `pa:rr:${idx}:${submissionId}` },
       ]),
-      [{ text: "⬅️ Go back", callback_data: `pa:bk:${submissionId}` }],
+      [{ text: t.goBack, callback_data: `pa:bk:${submissionId}` }],
     ],
   };
 }
@@ -136,16 +137,43 @@ export async function POST(request) {
       const messageId = cb.message?.message_id;
       const reviewer = `@${cb.from?.username || fromId}`;
 
+      const loc = await getAdminLocale(cb.from);
+      const t = ADMIN_BOT_TEXT[loc];
+
       if (!isAuthorizedPaymentAdmin(fromId)) {
         await answerTelegramCallback(token, {
           callbackQueryId: cb.id,
-          text: "Unauthorized: Admin access required.",
+          text: t.unauthorizedCb,
           showAlert: true,
         });
         return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 403 });
       }
 
       const data = String(cb.data || "");
+
+      if (data.startsWith("pa:setlang:")) {
+        const nextLoc = normalizeLocale(data.split(":")[2]);
+        const admin = createAdminSupabaseClient();
+        if (admin && fromId) {
+          await admin.from("customers").upsert(
+            {
+              telegram_user_id: fromId,
+              telegram_username: cb.from?.username || null,
+              full_name: [cb.from?.first_name, cb.from?.last_name].filter(Boolean).join(" ").trim() || null,
+              preferred_locale: nextLoc,
+            },
+            { onConflict: "telegram_user_id" }
+          );
+        }
+        await answerTelegramCallback(token, {
+          callbackQueryId: cb.id,
+          text: ADMIN_BOT_TEXT[nextLoc].languageSaved,
+        });
+        if (chatId) {
+          await sendTelegramMessage(token, { chatId, text: ADMIN_BOT_TEXT[nextLoc].help });
+        }
+        return NextResponse.json({ ok: true });
+      }
 
       // 1. Step 1 of Approve -> ask for explicit confirmation (real funds vs simulated TEST)!
       if (data.startsWith("pa:ak:")) {
@@ -158,16 +186,16 @@ export async function POST(request) {
             chatId,
             messageId,
             caption: isTestOrder
-              ? `🧪 CONFIRM SIMULATED APPROVAL (${submissionId})\n\nNo real funds are required. Approving will mark this TEST order accepted and keep it BLOCKED from the real kitchen.`
-              : `CONFIRM APPROVAL (${submissionId})\n\nHave you verified that the funds have actually arrived in the restaurant account?`,
+              ? `${submissionId}\n\n${t.confirmTest}`
+              : `${submissionId}\n\n${t.confirmReal}`,
             replyMarkup: isTestOrder
               ? {
                   inline_keyboard: [
-                    [{ text: "🧪 Yes, approve simulated test", callback_data: `pa:ay:${submissionId}` }],
-                    [{ text: "⬅️ Go back", callback_data: `pa:bk:${submissionId}` }],
+                    [{ text: t.yesTest, callback_data: `pa:ay:${submissionId}` }],
+                    [{ text: t.goBack, callback_data: `pa:bk:${submissionId}` }],
                   ],
                 }
-              : buildApproveConfirmKeyboard(submissionId),
+              : buildApproveConfirmKeyboard(submissionId, t),
           });
         }
         return NextResponse.json({ ok: true });
@@ -177,12 +205,13 @@ export async function POST(request) {
       if (data.startsWith("pa:bk:")) {
         const submissionId = data.slice(6);
         const payment = await lookupPaymentBySubmission(submissionId);
+        const isTestOrder = Boolean(payment?.is_test || payment?.orders?.is_test);
         await answerTelegramCallback(token, { callbackQueryId: cb.id });
         if (payment && chatId && messageId) {
           await editTelegramMessageCaption(token, {
             chatId,
             messageId,
-            caption: `Order #${payment.orders?.order_number}\nSubmission: ${submissionId}\nAmount: ${formatUSD(payment.amount_cents)}\nStatus: ${payment.status}`,
+            caption: `${isTestOrder ? "🧪 [TEST] " : ""}#${payment.orders?.order_number}\n${submissionId}\n${formatUSD(payment.amount_cents)}\n${formatBotStatus(payment.status, loc)}`,
             replyMarkup: buildAdminReviewKeyboard({
               orderUuid: payment.order_id,
               submissionId,
@@ -199,7 +228,7 @@ export async function POST(request) {
         if (!payment) {
           await answerTelegramCallback(token, {
             callbackQueryId: cb.id,
-            text: "Payment submission not found.",
+            text: t.notFound,
             showAlert: true,
           });
           return NextResponse.json({ ok: true });
@@ -225,9 +254,7 @@ export async function POST(request) {
 
         await answerTelegramCallback(token, {
           callbackQueryId: cb.id,
-          text: payment.orders?.is_test
-            ? "TEST payment approved (blocked from real kitchen)!"
-            : "Payment approved & dispatched to kitchen once!",
+          text: payment.orders?.is_test ? t.approvedTestToast : t.approvedToast,
         });
 
         // Notify customer (in-app + Telegram Bot 1)
@@ -273,8 +300,8 @@ export async function POST(request) {
           await editTelegramMessageCaption(token, {
             chatId,
             messageId,
-            caption: `Select rejection reason for ${submissionId}:`,
-            replyMarkup: buildRejectReasonKeyboard(submissionId),
+            caption: `${t.rejectPrompt} ${submissionId}:`,
+            replyMarkup: buildRejectReasonKeyboard(submissionId, t),
           });
         }
         return NextResponse.json({ ok: true });
@@ -285,10 +312,10 @@ export async function POST(request) {
         const parts = data.split(":");
         const reasonIdx = Number(parts[2]);
         const submissionId = parts.slice(3).join(":");
-        const reason = REJECT_REASONS[reasonIdx] || "Other reason";
+        const reason = t.rejectReasons[reasonIdx] || t.rejectReasons[5];
         const payment = await lookupPaymentBySubmission(submissionId);
         if (!payment) {
-          await answerTelegramCallback(token, { callbackQueryId: cb.id, text: "Submission not found.", showAlert: true });
+          await answerTelegramCallback(token, { callbackQueryId: cb.id, text: t.notFound, showAlert: true });
           return NextResponse.json({ ok: true });
         }
 
@@ -306,7 +333,7 @@ export async function POST(request) {
           return NextResponse.json({ ok: true });
         }
 
-        await answerTelegramCallback(token, { callbackQueryId: cb.id, text: "Payment rejected." });
+        await answerTelegramCallback(token, { callbackQueryId: cb.id, text: t.rejectedToast });
         await sendCustomerNotification({
           orderId: payment.order_id,
           orderNumber: payment.orders?.order_number,
@@ -479,10 +506,13 @@ export async function POST(request) {
     const msg = update?.message;
     if (!msg?.chat?.id) return NextResponse.json({ ok: true });
 
+    const loc = await getAdminLocale(msg.from);
+    const t = ADMIN_BOT_TEXT[loc];
+
     if (!isAuthorizedPaymentAdmin(msg.from?.id)) {
       await sendTelegramMessage(token, {
         chatId: msg.chat.id,
-        text: "⛔ Access denied. This bot is strictly for authorized Tashkent Grill House administrators.",
+        text: t.unauthorized,
       });
       return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 403 });
     }
@@ -492,7 +522,13 @@ export async function POST(request) {
     const admin = createAdminSupabaseClient();
 
     if (cmd === "/start" || cmd === "/help") {
-      await sendTelegramMessage(token, { chatId, text: adminHelpText() });
+      await sendTelegramMessage(token, { chatId, text: t.help });
+    } else if (cmd === "/language") {
+      await sendTelegramMessage(token, {
+        chatId,
+        text: t.chooseLanguage,
+        replyMarkup: buildLanguageKeyboard(),
+      });
     } else if (cmd === "/pending") {
       const { data: pending } = await admin
         .from("payments")
@@ -503,12 +539,12 @@ export async function POST(request) {
 
       const text =
         !pending || pending.length === 0
-          ? "✅ No payments pending review."
-          : "⏳ Pending Payment Reviews:\n\n" +
+          ? t.noPending
+          : `${t.pendingHeader}\n\n` +
             pending
               .map(
                 (p) =>
-                  `• ${p.is_test || p.orders?.is_test ? "🧪 [TEST] " : ""}#${p.orders?.order_number || "?"} — ${formatUSD(p.amount_cents)} (${p.orders?.contact_name || "Guest"}) [${p.status}]`
+                  `• ${p.is_test || p.orders?.is_test ? "🧪 [TEST] " : ""}#${p.orders?.order_number || "?"} — ${formatUSD(p.amount_cents)} (${p.orders?.contact_name || "Guest"}) [${formatBotStatus(p.status, loc)}]`
               )
               .join("\n");
       await sendTelegramMessage(token, { chatId, text });
@@ -522,12 +558,12 @@ export async function POST(request) {
         .limit(10);
 
       if (!active || active.length === 0) {
-        await sendTelegramMessage(token, { chatId, text: "No active paid orders right now." });
+        await sendTelegramMessage(token, { chatId, text: t.noActiveOrders });
       } else {
         for (const o of active) {
           await sendTelegramMessage(token, {
             chatId,
-            text: `${o.is_test ? "🧪 [TEST] " : ""}Order #${o.order_number}\n${o.fulfillment_type.toUpperCase()} · ${formatUSD(o.total_cents)}\nStatus: ${o.status.replace(/_/g, " ").toUpperCase()}${o.is_test ? "\nKitchen: BLOCKED (Test Order)" : ""}`,
+            text: `${o.is_test ? "🧪 [TEST] " : ""}#${o.order_number}\n${formatUSD(o.total_cents)} · ${formatBotStatus(o.status, loc)}${o.is_test ? "\nKitchen: BLOCKED (TEST)" : ""}`,
             replyMarkup: buildOrderActionKeyboard({
               orderId: o.id,
               status: o.status,
@@ -544,12 +580,12 @@ export async function POST(request) {
         .limit(10);
       const text =
         !rec || rec.length === 0
-          ? "No payment records yet."
-          : "💳 Recent Payments:\n\n" +
+          ? t.noPayments
+          : `${t.paymentsHeader}\n\n` +
             rec
               .map(
                 (p) =>
-                  `• ${p.is_test || p.orders?.is_test ? "🧪 [TEST] " : ""}#${p.orders?.order_number || "?"} — ${formatUSD(p.amount_cents)} [${p.status}]`
+                  `• ${p.is_test || p.orders?.is_test ? "🧪 [TEST] " : ""}#${p.orders?.order_number || "?"} — ${formatUSD(p.amount_cents)} [${formatBotStatus(p.status, loc)}]`
               )
               .join("\n");
       await sendTelegramMessage(token, { chatId, text });
@@ -569,11 +605,11 @@ export async function POST(request) {
       await sendTelegramMessage(token, {
         chatId,
         text: [
-          `📊 Tashkent Grill House Summary (America/Chicago)`,
+          t.summaryTitle,
           ``,
-          `Today's Orders: ${todayOrders}`,
-          `Today's Approved Revenue: ${formatUSD(todayRev) || "$0.00"}`,
-          `Total Approved Revenue: ${formatUSD(totalRev) || "$0.00"}`,
+          `${t.todayOrders} ${todayOrders}`,
+          `${t.todayRevenue} ${formatUSD(todayRev) || "$0.00"}`,
+          `${t.totalRevenue} ${formatUSD(totalRev) || "$0.00"}`,
         ].join("\n"),
       });
     } else if (cmd === "/status") {
@@ -583,11 +619,11 @@ export async function POST(request) {
       await sendTelegramMessage(token, {
         chatId,
         text: error
-          ? `🔴 Database error: ${error.message}`
-          : `🟢 System Operational\nDatabase: ${ms}ms · ${count ?? 0} products\nBot 2 Auth: Active`,
+          ? `${t.dbError} ${error.message}`
+          : `${t.systemOk}\n${t.dbLabel} ${ms}ms · ${count ?? 0} ${t.productsLabel}\nBot 2 Auth: Active`,
       });
     } else {
-      await sendTelegramMessage(token, { chatId, text: adminHelpText() });
+      await sendTelegramMessage(token, { chatId, text: t.help });
     }
 
     return NextResponse.json({ ok: true });

@@ -45,22 +45,26 @@ export async function POST(request) {
     .limit(1);
   const nextOrder = (existing?.[0]?.sort_order || 0) + 1;
 
-  const { data, error } = await admin
-    .from("categories")
-    .insert({
-      id: slug,
-      slug,
-      name,
-      name_uz: body?.name_uz ? String(body.name_uz).trim() : null,
-      name_ru: body?.name_ru ? String(body.name_ru).trim() : null,
-      description: body?.description ? String(body.description).trim() : null,
-      sort_order: Number(body?.sort_order ?? nextOrder),
-      image_url: body?.image_url || `/images/menu/placeholders/main-courses.svg`,
-      image_source: body?.image_url ? "restaurant" : "placeholder",
-      is_active: true,
-    })
-    .select("*")
-    .single();
+  const baseRow = {
+    id: slug,
+    slug,
+    name,
+    name_uz: body?.name_uz ? String(body.name_uz).trim() : null,
+    name_ru: body?.name_ru ? String(body.name_ru).trim() : null,
+    description: body?.description ? String(body.description).trim() : null,
+    description_uz: body?.description_uz ? String(body.description_uz).trim() : null,
+    description_ru: body?.description_ru ? String(body.description_ru).trim() : null,
+    sort_order: Number(body?.sort_order ?? nextOrder),
+    image_url: body?.image_url || `/images/menu/placeholders/main-courses.svg`,
+    image_source: body?.image_url ? "restaurant" : "placeholder",
+    is_active: true,
+  };
+
+  let { data, error } = await admin.from("categories").insert(baseRow).select("*").single();
+  if (error && /description_(uz|ru)/i.test(error.message || "")) {
+    const { description_uz: _u, description_ru: _r, ...fallbackRow } = baseRow;
+    ({ data, error } = await admin.from("categories").insert(fallbackRow).select("*").single());
+  }
 
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
   revalidatePath("/");
@@ -81,6 +85,8 @@ export async function PATCH(request) {
   if (body.name_uz !== undefined) patch.name_uz = body.name_uz || null;
   if (body.name_ru !== undefined) patch.name_ru = body.name_ru || null;
   if (body.description !== undefined) patch.description = body.description || null;
+  if (body.description_uz !== undefined) patch.description_uz = body.description_uz || null;
+  if (body.description_ru !== undefined) patch.description_ru = body.description_ru || null;
   if (body.sort_order !== undefined) patch.sort_order = Number(body.sort_order);
   if (body.is_active !== undefined) patch.is_active = Boolean(body.is_active);
   if (body.image_url !== undefined) {
@@ -89,12 +95,21 @@ export async function PATCH(request) {
   }
 
   const admin = createAdminSupabaseClient();
-  const { data, error } = await admin
+  let { data, error } = await admin
     .from("categories")
     .update(patch)
     .eq("id", id)
     .select("*")
     .single();
+  if (error && /description_(uz|ru)/i.test(error.message || "")) {
+    const { description_uz: _u, description_ru: _r, ...fallbackPatch } = patch;
+    ({ data, error } = await admin
+      .from("categories")
+      .update(fallbackPatch)
+      .eq("id", id)
+      .select("*")
+      .single());
+  }
 
   if (error) return NextResponse.json({ ok: false, error: error.message }, { status: 400 });
   revalidatePath("/");

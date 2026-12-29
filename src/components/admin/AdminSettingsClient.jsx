@@ -3,9 +3,12 @@
 import { useState } from "react";
 import { Save, ShieldAlert, Lock, Store, Loader2 } from "lucide-react";
 import { useToast } from "@/components/ToastProvider";
+import { useAdminLocale } from "@/components/admin/AdminShell";
 
 export function AdminSettingsClient({ role, initialSettings, initialPaymentSettings }) {
   const { showToast } = useToast();
+  const { t } = useAdminLocale();
+  const s = t.settings;
   const [saving, setSaving] = useState(false);
 
   const [orderingStatus, setOrderingStatus] = useState({
@@ -82,23 +85,23 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
     <div className="space-y-6">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-          USD · America/Chicago Timezone
+          {s.eyebrow}
         </p>
-        <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">Restaurant Settings</h1>
+        <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">{s.title}</h1>
       </div>
 
       {/* Open / Pause Ordering */}
       <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
         <div className="flex items-center gap-2">
           <Store className="h-4 w-4 text-[#E97824]" />
-          <h2 className="font-serif text-xl font-semibold">Ordering Availability</h2>
+          <h2 className="font-serif text-xl font-semibold">{s.availabilityTitle}</h2>
         </div>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-2">
           <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#171717]/12 p-4 dark:border-[#F8F3EA]/12">
             <div>
-              <p className="text-sm font-semibold">Restaurant Open</p>
-              <p className="text-xs text-[#756b60]">Display restaurant as open on website</p>
+              <p className="text-sm font-semibold">{s.restaurantOpen}</p>
+              <p className="text-xs text-[#756b60]">{s.restaurantOpenSub}</p>
             </div>
             <input
               type="checkbox"
@@ -109,8 +112,8 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
           </label>
           <label className="flex cursor-pointer items-center justify-between rounded-2xl border border-[#171717]/12 p-4 dark:border-[#F8F3EA]/12">
             <div>
-              <p className="text-sm font-semibold">Temporarily Pause New Orders</p>
-              <p className="text-xs text-[#756b60]">Prevent new orders during rush hours</p>
+              <p className="text-sm font-semibold">{s.pauseNewOrders}</p>
+              <p className="text-xs text-[#756b60]">{s.pauseNewOrdersSub}</p>
             </div>
             <input
               type="checkbox"
@@ -124,19 +127,19 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
         <button
           type="button"
           disabled={saving}
-          onClick={() => saveRestaurantSetting("ordering_status", orderingStatus, "Ordering status updated.")}
+          onClick={() => saveRestaurantSetting("ordering_status", orderingStatus, t.common.save)}
           className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#E97824] px-5 py-2.5 text-xs font-bold text-white"
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-          Save Availability
+          {s.saveAvailability}
         </button>
       </section>
 
       {/* Pickup, Fees & Tax (Never invent values!) */}
       <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-        <h2 className="font-serif text-xl font-semibold">Pickup, Minimum Order &amp; Tax</h2>
+        <h2 className="font-serif text-xl font-semibold">{s.pickupTitle}</h2>
         <p className="mt-1 text-xs text-[#756b60]">
-          Pickup only — no delivery service is offered. Leave fields blank until officially confirmed.
+          {s.pickupSub}
         </p>
 
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -147,27 +150,27 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
               onChange={(e) => setFulfillment({ ...fulfillment, pickupEnabled: e.target.checked })}
               className="h-4 w-4 accent-[#E97824]"
             />
-            Pickup Enabled
+            {s.pickupEnabled}
           </label>
           <div>
-            <label className="text-xs font-semibold">Minimum Order (USD)</label>
+            <label className="text-xs font-semibold">{s.minOrder}</label>
             <input
               type="number"
               step="0.01"
               min="0"
-              placeholder="Unconfigured"
+              placeholder={s.unconfigured}
               value={fulfillment.minOrderUsd}
               onChange={(e) => setFulfillment({ ...fulfillment, minOrderUsd: e.target.value })}
               className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
             />
           </div>
           <div>
-            <label className="text-xs font-semibold">Sales Tax (%)</label>
+            <label className="text-xs font-semibold">{s.salesTax}</label>
             <input
               type="number"
               step="0.01"
               min="0"
-              placeholder="Unconfigured"
+              placeholder={s.unconfigured}
               value={fulfillment.taxRatePercent}
               onChange={(e) => setFulfillment({ ...fulfillment, taxRatePercent: e.target.value })}
               className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
@@ -178,28 +181,28 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
         <button
           type="button"
           disabled={saving}
-          onClick={() => saveRestaurantSetting("fulfillment", fulfillment, "Pickup settings saved.")}
+          onClick={() => saveRestaurantSetting("fulfillment", fulfillment, t.common.save)}
           className="mt-4 inline-flex items-center gap-2 rounded-xl bg-[#171717] px-5 py-2.5 text-xs font-bold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#E97824]"
         >
-          <Save className="h-3.5 w-3.5" /> Save Pickup Settings
+          <Save className="h-3.5 w-3.5" /> {s.savePickup}
         </button>
       </section>
 
       {/* Hours & Timezone */}
       <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-        <h2 className="font-serif text-xl font-semibold">Working Hours & Region</h2>
+        <h2 className="font-serif text-xl font-semibold">{s.hoursTitle}</h2>
         <div className="mt-3 grid gap-3 sm:grid-cols-3">
           <div className="sm:col-span-2">
-            <label className="text-xs font-semibold">Confirmed Hours</label>
+            <label className="text-xs font-semibold">{s.confirmedHours}</label>
             <input
               value={hours}
               onChange={(e) => setHours(e.target.value)}
-              placeholder="Not confirmed yet"
+              placeholder={s.notConfirmedYet}
               className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
             />
           </div>
           <div>
-            <label className="text-xs font-semibold">Currency / Timezone</label>
+            <label className="text-xs font-semibold">{s.currencyTz}</label>
             <p className="mt-1 rounded-xl border border-[#171717]/10 bg-[#F8F3EA]/60 px-3.5 py-2 text-sm font-semibold dark:border-[#F8F3EA]/10 dark:bg-[#171717]">
               USD · America/Chicago
             </p>
@@ -209,11 +212,11 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
           type="button"
           disabled={saving}
           onClick={() =>
-            saveRestaurantSetting("working_hours", { text: hours, timezone: "America/Chicago" }, "Hours saved.")
+            saveRestaurantSetting("working_hours", { text: hours, timezone: "America/Chicago" }, t.common.save)
           }
           className="mt-4 inline-flex items-center gap-2 rounded-xl border border-[#171717]/15 px-4 py-2 text-xs font-bold hover:border-[#E97824] dark:border-[#F8F3EA]/15"
         >
-          <Save className="h-3.5 w-3.5" /> Save Hours
+          <Save className="h-3.5 w-3.5" /> {s.saveHours}
         </button>
       </section>
 
@@ -221,13 +224,13 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
       <section className="rounded-3xl border border-[#C6A267]/40 bg-white p-5 shadow-sm dark:bg-[#201f1e]">
         <div className="flex items-center gap-2">
           <Lock className="h-4 w-4 text-[#C6A267]" />
-          <h2 className="font-serif text-xl font-semibold">Payment Settings (Owner Only)</h2>
+          <h2 className="font-serif text-xl font-semibold">{s.paymentTitle}</h2>
         </div>
 
         {role !== "owner" ? (
           <div className="mt-3 flex items-center gap-2 rounded-2xl bg-amber-500/10 p-4 text-xs font-medium text-amber-800 dark:text-amber-300">
             <ShieldAlert className="h-4 w-4 shrink-0" />
-            Only the Restaurant Owner can view or edit manual bank transfer destination details.
+            {s.ownerOnlyNote}
           </div>
         ) : (
           <form onSubmit={savePaymentSettings} className="mt-4 space-y-3">
@@ -238,7 +241,7 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
                 onChange={(e) => setPayment({ ...payment, is_configured: e.target.checked })}
                 className="h-4 w-4 accent-[#E97824]"
               />
-              Enable manual transfer payment method for customers
+              {s.enableManualTransfer}
             </label>
 
             {/* Owner-Only Test Payment Mode Toggle */}
@@ -250,10 +253,10 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
               <label className="flex cursor-pointer items-center justify-between gap-3">
                 <div>
                   <p className="text-sm font-bold text-[#171717] dark:text-[#F8F3EA]">
-                    🧪 Test Payment Mode (No Real Payments)
+                    🧪 {s.testModeTitle}
                   </p>
                   <p className="text-xs text-[#655c52] dark:text-[#a89f93]">
-                    Let authorized testers simulate pickup orders with clearly marked test receipts. Test orders never reach the real kitchen and are excluded from real revenue &amp; analytics.
+                    {s.testModeSub}
                   </p>
                 </div>
                 <input
@@ -268,20 +271,20 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
                 <div className="grid gap-3 border-t border-amber-500/30 pt-3 sm:grid-cols-2">
                   <div>
                     <label className="text-xs font-semibold">
-                      Authorized Tester Telegram User IDs
+                      {s.testerTelegramIds}
                     </label>
                     <input
                       value={payment.test_mode_tester_telegram_ids}
                       onChange={(e) =>
                         setPayment({ ...payment, test_mode_tester_telegram_ids: e.target.value })
                       }
-                      placeholder="Comma-separated numeric IDs (admin IDs always allowed)"
+                      placeholder={s.testerTelegramPlaceholder}
                       className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-white px-3.5 py-2 text-xs dark:border-[#F8F3EA]/15 dark:bg-[#201f1e]"
                     />
                   </div>
                   <div>
                     <label className="text-xs font-semibold">
-                      Authorized Tester Emails (optional)
+                      {s.testerEmails}
                     </label>
                     <input
                       value={payment.test_mode_tester_emails}
@@ -297,39 +300,39 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label className="text-xs font-semibold">Payment Method Name</label>
+                <label className="text-xs font-semibold">{s.methodName}</label>
                 <input
                   value={payment.method_label}
                   onChange={(e) => setPayment({ ...payment, method_label: e.target.value })}
-                  placeholder="e.g., Zelle / Bank Transfer"
+                  placeholder={s.methodPlaceholder}
                   className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold">Recipient Name</label>
+                <label className="text-xs font-semibold">{s.recipientName}</label>
                 <input
                   value={payment.recipient_name}
                   onChange={(e) => setPayment({ ...payment, recipient_name: e.target.value })}
-                  placeholder="Official account holder name"
+                  placeholder={s.recipientPlaceholder}
                   className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="text-xs font-semibold">Transfer Destination (Zelle / Bank Account)</label>
+                <label className="text-xs font-semibold">{s.destinationLabel}</label>
                 <input
                   value={payment.destination_details}
                   onChange={(e) => setPayment({ ...payment, destination_details: e.target.value })}
-                  placeholder="Enter restaurant-approved receiving account details"
+                  placeholder={s.destinationPlaceholder}
                   className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                 />
               </div>
               <div className="sm:col-span-2">
-                <label className="text-xs font-semibold">Customer Instructions</label>
+                <label className="text-xs font-semibold">{s.instructionsLabel}</label>
                 <textarea
                   rows={2}
                   value={payment.instructions}
                   onChange={(e) => setPayment({ ...payment, instructions: e.target.value })}
-                  placeholder="Include your Order ID in the memo and upload your receipt screenshot."
+                  placeholder={s.instructionsPlaceholder}
                   className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                 />
               </div>
@@ -339,7 +342,7 @@ export function AdminSettingsClient({ role, initialSettings, initialPaymentSetti
               disabled={saving}
               className="inline-flex items-center gap-2 rounded-xl bg-[#E97824] px-5 py-2.5 text-xs font-bold text-white"
             >
-              <Save className="h-3.5 w-3.5" /> Save Payment Settings
+              <Save className="h-3.5 w-3.5" /> {s.savePayment}
             </button>
           </form>
         )}

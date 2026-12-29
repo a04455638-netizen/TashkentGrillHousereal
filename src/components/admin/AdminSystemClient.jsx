@@ -3,21 +3,24 @@
 import { useState, useEffect, useCallback } from "react";
 import { RefreshCw, Activity, BellRing, CheckCircle2, AlertTriangle, XCircle, Circle } from "lucide-react";
 import { formatChicagoDateTime } from "@/lib/admin/timezone";
+import { useAdminLocale } from "@/components/admin/AdminShell";
 
-function statusMeta(status) {
+function statusMeta(status, sTxt) {
   switch (status) {
     case "operational":
-      return { label: "Operational", dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", border: "border-emerald-500/30", Icon: CheckCircle2 };
+      return { label: sTxt.operational, dot: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-400", border: "border-emerald-500/30", Icon: CheckCircle2 };
     case "warning":
-      return { label: "Warning", dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-300", border: "border-amber-500/35", Icon: AlertTriangle };
+      return { label: sTxt.warning, dot: "bg-amber-500", text: "text-amber-700 dark:text-amber-300", border: "border-amber-500/35", Icon: AlertTriangle };
     case "critical":
-      return { label: "Critical", dot: "bg-red-500", text: "text-red-700 dark:text-red-400", border: "border-red-500/35", Icon: XCircle };
+      return { label: sTxt.critical, dot: "bg-red-500", text: "text-red-700 dark:text-red-400", border: "border-red-500/35", Icon: XCircle };
     default:
-      return { label: "Not Configured", dot: "bg-zinc-400", text: "text-zinc-600 dark:text-zinc-400", border: "border-zinc-400/30", Icon: Circle };
+      return { label: sTxt.notConfigured, dot: "bg-zinc-400", text: "text-zinc-600 dark:text-zinc-400", border: "border-zinc-400/30", Icon: Circle };
   }
 }
 
 export function AdminSystemClient() {
+  const { t } = useAdminLocale();
+  const sTxt = t.system;
   const [health, setHealth] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -45,11 +48,11 @@ export function AdminSystemClient() {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            Live Endpoint: /api/health/system
+            {sTxt.eyebrow}
           </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">System Health</h1>
+          <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">{sTxt.title}</h1>
           <p className="mt-1 text-xs text-[#756b60]">
-            Last check: {health?.checkedAt ? formatChicagoDateTime(health.checkedAt) : "Checking..."}
+            {sTxt.lastCheck} {health?.checkedAt ? formatChicagoDateTime(health.checkedAt) : sTxt.checking}
           </p>
         </div>
 
@@ -59,16 +62,16 @@ export function AdminSystemClient() {
           disabled={loading}
           className="inline-flex items-center gap-2 rounded-2xl bg-[#E97824] px-5 py-3 text-xs font-bold text-white"
         >
-          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Run Health Check
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> {sTxt.runCheck}
         </button>
       </div>
 
       {/* Legend */}
       <div className="flex flex-wrap gap-3 text-xs font-semibold">
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> Operational</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> Warning</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-red-500" /> Critical</span>
-        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-zinc-400" /> Not Configured</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-emerald-500" /> {sTxt.operational}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-amber-500" /> {sTxt.warning}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-red-500" /> {sTxt.critical}</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-zinc-400" /> {sTxt.notConfigured}</span>
       </div>
 
       {/* Checks Grid */}
@@ -81,7 +84,7 @@ export function AdminSystemClient() {
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {entries.map(([key, item]) => {
-            const meta = statusMeta(item.status);
+            const meta = statusMeta(item.status, sTxt);
             const Icon = meta.Icon;
             return (
               <div
@@ -107,25 +110,13 @@ export function AdminSystemClient() {
       <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
         <div className="flex items-center gap-2">
           <BellRing className="h-4 w-4 text-[#C6A267]" />
-          <h2 className="font-serif text-xl font-semibold">Uptime Monitoring & Telegram Alerts</h2>
+          <h2 className="font-serif text-xl font-semibold">{sTxt.uptimeTitle}</h2>
         </div>
         <p className="mt-2 text-xs text-[#655c52] dark:text-[#a89f93]">
-          All checks above run live against Supabase and the Telegram Bot API. Point an
-          independent external monitor (e.g., UptimeRobot or Better Stack) at{" "}
-          <code className="rounded bg-[#F8F3EA] px-1.5 py-0.5 font-mono text-[#171717] dark:bg-[#171717] dark:text-[#F8F3EA]">
-            GET /api/health/system
-          </code>{" "}
-          to monitor the events below:
+          {sTxt.uptimeBody}
         </p>
         <ul className="mt-3 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-3">
-          {[
-            "Website offline",
-            "Website recovered",
-            "Database connection failed",
-            "Order submission failed",
-            "Payment processing error",
-            "Critical application error",
-          ].map((ev) => (
+          {sTxt.events.map((ev) => (
             <li key={ev} className="flex items-center gap-2 rounded-xl bg-[#F8F3EA]/70 px-3 py-2 dark:bg-[#171717]">
               <Activity className="h-3.5 w-3.5 text-[#C6A267]" />
               <span>{ev}</span>

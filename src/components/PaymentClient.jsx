@@ -37,6 +37,7 @@ import {
 } from "@/lib/payments";
 import { RESTAURANT_INFO } from "@/data/restaurant";
 import { getFreshTelegramInitData } from "@/lib/telegram";
+import { useLanguage } from "@/components/LanguageProvider";
 
 const STATUS_BADGE_STYLES = {
   AWAITING_PAYMENT:
@@ -60,6 +61,10 @@ export function PaymentClient({ orderId }) {
   );
   const { initData, haptic } = useTelegram();
   const { showToast } = useToast();
+  const { messages, tProduct } = useLanguage();
+  const p = messages.payment;
+  const s = messages.statuses;
+  const cm = messages.common;
 
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
@@ -171,26 +176,26 @@ export function PaymentClient({ orderId }) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 text-center">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E97824]">
-          Order Not Found
+          {p.orderNotFoundEyebrow}
         </p>
         <h1 className="mt-2 font-serif text-3xl font-semibold text-[#171717] dark:text-[#F8F3EA]">
-          {orderId} is not in Supabase
+          {orderId} {p.orderNotFoundSuffix}
         </h1>
         <p className="mt-2 text-sm text-[#655c52] dark:text-[#a89f93]">
-          {dbError || "Please place a new pickup order from checkout so it is recorded in our database."}
+          {dbError || p.orderNotFoundBody}
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link
             href="/orders"
             className="inline-flex h-11 items-center rounded-full border border-[#171717]/15 px-5 text-sm font-semibold text-[#171717] dark:border-[#F8F3EA]/15 dark:text-[#F8F3EA]"
           >
-            View Orders
+            {p.viewOrders}
           </Link>
           <Link
             href="/menu"
             className="inline-flex h-11 items-center rounded-full bg-[#E97824] px-5 text-sm font-semibold text-white hover:bg-[#d46515]"
           >
-            Browse Menu
+            {cm.browseMenu}
           </Link>
         </div>
       </div>
@@ -206,12 +211,27 @@ export function PaymentClient({ orderId }) {
     paymentStatus === PAYMENT_STATUSES.REJECTED ||
     paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED;
 
-  const methodLabel = payInstructions?.method_label || "Manual Bank Transfer";
-  const recipientName = payInstructions?.recipient_name || "Pending setup";
-  const destinationDetails = payInstructions?.destination_details || "Not required in Test Mode";
-  const instructionsText =
-    payInstructions?.instructions ||
-    "Include your unique Order ID in the transfer memo, then upload a clear receipt photo.";
+  const statusCustomerMsg =
+    paymentStatus === PAYMENT_STATUSES.APPROVED
+      ? isTestOrder
+        ? p.msgApprovedTest
+        : p.msgApproved
+      : paymentStatus === PAYMENT_STATUSES.PENDING_REVIEW
+      ? p.msgPending
+      : paymentStatus === PAYMENT_STATUSES.REJECTED
+      ? p.msgRejected
+      : paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED
+      ? p.msgRecheck
+      : paymentStatus === PAYMENT_STATUSES.CANCELLED
+      ? p.msgCancelled
+      : isTestOrder
+      ? p.testBannerBody
+      : p.msgAwaiting;
+  const statusLabel = s[paymentStatus] || meta.label;
+  const methodLabel = payInstructions?.method_label || p.method;
+  const recipientName = payInstructions?.recipient_name || p.pendingSetup;
+  const destinationDetails = payInstructions?.destination_details || p.notRequiredInTest;
+  const instructionsText = payInstructions?.instructions || p.msgAwaiting;
 
   const handleCopyDetails = async () => {
     const text = [
@@ -226,10 +246,10 @@ export function PaymentClient({ orderId }) {
       await navigator.clipboard.writeText(text);
       setCopied(true);
       haptic("success");
-      showToast("Payment details copied");
+      showToast(p.copiedToast);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
-      showToast("Copy unavailable — please copy details manually", "info");
+      showToast(p.copyUnavailable, "info");
     }
   };
 
@@ -338,7 +358,7 @@ export function PaymentClient({ orderId }) {
         className="inline-flex items-center gap-2 text-xs font-semibold text-[#655c52] transition-colors hover:text-[#E97824] dark:text-[#a89f93]"
       >
         <ArrowLeft className="h-3.5 w-3.5" />
-        <span>Back to Orders</span>
+        <span>{p.backToOrders}</span>
       </Link>
 
       {/* TEST MODE vs Live Verification Banner */}
@@ -350,12 +370,10 @@ export function PaymentClient({ orderId }) {
           <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <p className="text-sm font-bold uppercase tracking-wide">
-              🧪 TEST ORDER — Simulated Payment Mode
+              🧪 {p.testBannerTitle}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
-              Saved in Supabase with <code>is_test = true</code>. No real money is
-              involved, it is excluded from real revenue/analytics, and it will
-              never reach the real kitchen.
+              {p.testBannerBody}
             </p>
           </div>
         </div>
@@ -366,12 +384,9 @@ export function PaymentClient({ orderId }) {
         >
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#E97824]" />
           <div>
-            <p className="text-sm font-bold">
-              Manual Transfer Verification — Pickup Only
-            </p>
+            <p className="text-sm font-bold">{p.liveBannerTitle}</p>
             <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
-              We never ask for card numbers, CVV, PIN, passwords, or OTPs. Upload
-              a clear receipt photo after completing your transfer.
+              {p.liveBannerBody}
             </p>
           </div>
         </div>
@@ -381,14 +396,14 @@ export function PaymentClient({ orderId }) {
       <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            {isTestOrder ? "Test Pickup Order" : "Pickup Order Payment"}
+            {isTestOrder ? p.eyebrowTest : p.eyebrowLive}
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight text-[#171717] dark:text-[#F8F3EA] sm:text-4xl">
             #{dbOrder.order_number}
           </h1>
           <p className="mt-1 text-xs text-[#655c52] dark:text-[#a89f93]">
-            Total: <strong className="text-[#E97824]">{totalFormatted} USD</strong> ·
-            Fulfillment: Pickup Only
+            {cm.total}: <strong className="text-[#E97824]">{totalFormatted} {cm.currency}</strong> ·{" "}
+            {cm.pickupOnly}
           </p>
         </div>
 
@@ -406,7 +421,7 @@ export function PaymentClient({ orderId }) {
           ) : (
             <Clock className="h-3.5 w-3.5" />
           )}
-          {meta.label}
+          {statusLabel}
         </span>
       </div>
 
@@ -420,13 +435,11 @@ export function PaymentClient({ orderId }) {
         }`}
       >
         <p className="text-sm font-semibold leading-relaxed">
-          {isTestOrder && paymentStatus === PAYMENT_STATUSES.APPROVED
-            ? "Simulated test payment approved! Order marked accepted (blocked from real kitchen)."
-            : meta.customerMessage}
+          {statusCustomerMsg}
         </p>
         {paymentStatus === PAYMENT_STATUSES.REJECTED && dbOrder.rejection_reason && (
           <p className="mt-2 text-xs font-medium opacity-90">
-            Reason: {dbOrder.rejection_reason}
+            {p.reasonLabel} {dbOrder.rejection_reason}
           </p>
         )}
         {(paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED ||
@@ -438,18 +451,18 @@ export function PaymentClient({ orderId }) {
               className="inline-flex h-9 items-center gap-1.5 rounded-full border border-current/35 px-4 text-xs font-semibold transition-colors hover:bg-black/5 dark:hover:bg-white/10"
             >
               <LifeBuoy className="h-3.5 w-3.5" />
-              <span>Contact Support</span>
+              <span>{p.contactSupport}</span>
             </button>
           </div>
         )}
       </motion.div>
 
       {/* Live 4-Step Payment Timeline */}
-      <ol className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4" aria-label="Payment status timeline">
+      <ol className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4" aria-label={p.eyebrowLive}>
         {[
-          { label: "Order Saved", done: true },
+          { label: p.timelineSaved, done: true },
           {
-            label: "Receipt Uploaded",
+            label: p.timelineUploaded,
             done:
               paymentStatus === PAYMENT_STATUSES.PENDING_REVIEW ||
               paymentStatus === PAYMENT_STATUSES.APPROVED ||
@@ -457,11 +470,11 @@ export function PaymentClient({ orderId }) {
               paymentStatus === PAYMENT_STATUSES.REJECTED,
           },
           {
-            label: isTestOrder ? "Test Approved" : "Payment Verified",
+            label: isTestOrder ? p.timelineTestApproved : p.timelineVerified,
             done: paymentStatus === PAYMENT_STATUSES.APPROVED,
           },
           {
-            label: isTestOrder ? "Kitchen Blocked" : "Preparing / Ready",
+            label: isTestOrder ? p.timelineKitchenBlocked : p.timelinePrep,
             done:
               isTestOrder
                 ? paymentStatus === PAYMENT_STATUSES.APPROVED
@@ -500,12 +513,11 @@ export function PaymentClient({ orderId }) {
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#E97824]" />
               <div>
                 <p className="font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                  {RESTAURANT_INFO.name} Pickup Support
+                  {RESTAURANT_INFO.name} — {p.supportTitle}
                 </p>
                 <p className="mt-0.5">{RESTAURANT_INFO.address.formatted}</p>
                 <p className="mt-1 text-[#756b60] dark:text-[#9e9589]">
-                  Reference Order ID <strong className="font-mono">#{dbOrder.order_number}</strong>{" "}
-                  inside our Telegram bot <strong>@TashkentGrillHouseUSA_Bot</strong>.
+                  {p.supportBody} <strong className="font-mono">#{dbOrder.order_number}</strong>
                 </p>
               </div>
             </div>
@@ -521,11 +533,11 @@ export function PaymentClient({ orderId }) {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-                    Transfer Destination
+                    {p.transferDestination}
                   </p>
                   <p className="mt-1 text-3xl font-bold tracking-tight text-[#171717] dark:text-[#F8F3EA]">
                     {totalFormatted}{" "}
-                    <span className="text-sm font-semibold text-[#756b60]">USD</span>
+                    <span className="text-sm font-semibold text-[#756b60]">{cm.currency}</span>
                   </p>
                 </div>
 
@@ -537,12 +549,12 @@ export function PaymentClient({ orderId }) {
                   {copied ? (
                     <>
                       <Check className="h-3.5 w-3.5 text-[#E97824]" />
-                      <span>Copied</span>
+                      <span>{cm.copied}</span>
                     </>
                   ) : (
                     <>
                       <Copy className="h-3.5 w-3.5" />
-                      <span>Copy Details</span>
+                      <span>{cm.copyDetails}</span>
                     </>
                   )}
                 </button>
@@ -550,23 +562,23 @@ export function PaymentClient({ orderId }) {
 
               <dl className="mt-5 space-y-3 border-t border-[#171717]/10 pt-4 text-sm dark:border-[#F8F3EA]/10">
                 <div className="flex justify-between gap-4">
-                  <dt className="text-[#756b60] dark:text-[#9e9589]">Order ID (Memo)</dt>
+                  <dt className="text-[#756b60] dark:text-[#9e9589]">{p.orderIdMemo}</dt>
                   <dd className="font-mono font-bold text-[#E97824]">#{dbOrder.order_number}</dd>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <dt className="text-[#756b60] dark:text-[#9e9589]">Method</dt>
+                  <dt className="text-[#756b60] dark:text-[#9e9589]">{p.method}</dt>
                   <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
                     {methodLabel}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <dt className="text-[#756b60] dark:text-[#9e9589]">Recipient</dt>
+                  <dt className="text-[#756b60] dark:text-[#9e9589]">{p.recipient}</dt>
                   <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
                     {recipientName}
                   </dd>
                 </div>
                 <div className="flex justify-between gap-4">
-                  <dt className="text-[#756b60] dark:text-[#9e9589]">Destination</dt>
+                  <dt className="text-[#756b60] dark:text-[#9e9589]">{p.destination}</dt>
                   <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
                     {destinationDetails}
                   </dd>
@@ -585,26 +597,25 @@ export function PaymentClient({ orderId }) {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-                    {isTestOrder ? "Test Receipt Proof" : "Required Proof of Transfer"}
+                    {isTestOrder ? p.proofEyebrowTest : p.proofEyebrowLive}
                   </p>
                   <h2 className="mt-1 font-serif text-2xl font-semibold text-[#171717] dark:text-[#F8F3EA]">
                     {paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED
-                      ? "Upload Additional Evidence"
+                      ? p.uploadRecheckTitle
                       : paymentStatus === PAYMENT_STATUSES.REJECTED
-                      ? "Upload Corrected Receipt"
+                      ? p.uploadRejectedTitle
                       : isTestOrder
-                      ? "Upload or Simulate Test Receipt"
-                      : "Upload Payment Receipt"}
+                      ? p.uploadTestTitle
+                      : p.uploadTitle}
                   </h2>
                 </div>
                 <span className="rounded-full bg-[#E97824]/12 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-[#E97824]">
-                  Required
+                  {cm.required}
                 </span>
               </div>
 
               <p className="text-xs text-[#655c52] dark:text-[#a89f93]">
-                JPG, JPEG, PNG, or WEBP · Max 8MB · Stored privately and sent
-                directly to the restaurant payment verification bot.
+                {p.uploadHint}
               </p>
 
               {isTestOrder && canSimulate && (
@@ -620,9 +631,7 @@ export function PaymentClient({ orderId }) {
                     <FlaskConical className="h-4 w-4" />
                   )}
                   <span>
-                    {isSimulatingReceipt
-                      ? "Sending Test Receipt..."
-                      : "Generate & Send Test Receipt"}
+                    {isSimulatingReceipt ? p.simulatingReceiptBtn : p.simulateReceiptBtn}
                   </span>
                 </button>
               )}
@@ -649,7 +658,7 @@ export function PaymentClient({ orderId }) {
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={previewUrl}
-                      alt="Payment receipt preview"
+                      alt={p.uploadTitle}
                       className="max-h-96 w-full object-contain"
                     />
                   </div>
@@ -663,7 +672,7 @@ export function PaymentClient({ orderId }) {
                       className="inline-flex items-center gap-1.5 rounded-full border border-[#171717]/15 px-3 py-1.5 font-semibold text-[#171717] hover:border-[#E97824] hover:text-[#E97824] dark:border-[#F8F3EA]/15 dark:text-[#F8F3EA]"
                     >
                       <RefreshCw className="h-3.5 w-3.5" />
-                      <span>Replace Receipt</span>
+                      <span>{p.replaceReceipt}</span>
                     </button>
                   </div>
                 </div>
@@ -676,9 +685,9 @@ export function PaymentClient({ orderId }) {
                   >
                     <Camera className="h-6 w-6 text-[#E97824]" />
                     <span className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                      Take Photo
+                      {p.takePhoto}
                     </span>
-                    <span className="text-[11px] text-[#756b60]">Use mobile camera</span>
+                    <span className="text-[11px] text-[#756b60]">{p.takePhotoSub}</span>
                   </button>
 
                   <button
@@ -688,9 +697,9 @@ export function PaymentClient({ orderId }) {
                   >
                     <ImagePlus className="h-6 w-6 text-[#C6A267]" />
                     <span className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                      Choose from Gallery
+                      {p.chooseGallery}
                     </span>
-                    <span className="text-[11px] text-[#756b60]">JPG, PNG, or WEBP (≤ 8MB)</span>
+                    <span className="text-[11px] text-[#756b60]">{p.chooseGallerySub}</span>
                   </button>
                 </div>
               )}
@@ -711,9 +720,7 @@ export function PaymentClient({ orderId }) {
                 className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#E97824] px-6 text-sm font-semibold text-white shadow-lg shadow-[#E97824]/25 transition-all hover:bg-[#d46515] disabled:cursor-not-allowed disabled:bg-[#171717]/20 disabled:text-[#756b60] disabled:shadow-none dark:disabled:bg-[#F8F3EA]/15 dark:disabled:text-[#8d8479]"
               >
                 <Upload className="h-4 w-4" />
-                <span>
-                  {isSubmitting ? "Uploading Receipt..." : "Submit Payment for Review"}
-                </span>
+                <span>{isSubmitting ? p.submittingReceipt : p.submitReceipt}</span>
               </button>
             </section>
           )}
@@ -723,13 +730,13 @@ export function PaymentClient({ orderId }) {
         <aside className="space-y-6 lg:col-span-5">
           <div className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
             <h2 className="font-serif text-xl font-semibold text-[#171717] dark:text-[#F8F3EA]">
-              Order Summary
+              {p.orderSummary}
             </h2>
             <ul className="mt-3 divide-y divide-[#171717]/8 text-xs dark:divide-[#F8F3EA]/8">
               {(dbOrder.items || []).map((line) => (
                 <li key={line.id} className="flex justify-between gap-2 py-2.5">
                   <span>
-                    {line.quantity} × {line.name}
+                    {line.quantity} × {tProduct(line).name}
                   </span>
                   <span className="font-semibold tabular-nums">
                     {formatUSD(line.lineTotalCents)}
@@ -738,14 +745,14 @@ export function PaymentClient({ orderId }) {
               ))}
             </ul>
             <div className="mt-2 flex justify-between border-t border-[#171717]/10 pt-3 text-sm font-bold dark:border-[#F8F3EA]/10">
-              <span>Exact Total</span>
+              <span>{p.exactTotal}</span>
               <span className="tabular-nums text-[#E97824]">{totalFormatted}</span>
             </div>
             <p className="mt-2 text-[11px] text-[#756b60] dark:text-[#9e9589]">
-              Pickup Location: {RESTAURANT_INFO.address.street}, Naperville, IL
+              {p.pickupLocation} {RESTAURANT_INFO.address.street}, Naperville, IL
             </p>
             <p className="mt-1 text-[11px] text-[#756b60] dark:text-[#9e9589]">
-              Kitchen status:{" "}
+              {p.kitchenStatus}{" "}
               <strong
                 className={
                   isTestOrder
@@ -756,15 +763,15 @@ export function PaymentClient({ orderId }) {
                 }
               >
                 {isTestOrder
-                  ? "Blocked (Test Order)"
+                  ? s.KITCHEN_BLOCKED
                   : dbOrder.kitchen_sent
-                  ? "Sent to kitchen"
-                  : "Held until payment approved"}
+                  ? s.sentToKitchen
+                  : s.heldUntilApproved}
               </strong>
             </p>
             <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#756b60]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#C6A267]" />
-              <span>Live status updates synced automatically.</span>
+              <span>{p.liveSyncNote}</span>
             </p>
 
             {paymentStatus === PAYMENT_STATUSES.APPROVED && (
@@ -772,7 +779,7 @@ export function PaymentClient({ orderId }) {
                 href="/orders"
                 className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#171717] px-5 text-xs font-semibold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#E97824]"
               >
-                <span>Track Pickup Status</span>
+                <span>{p.trackPickup}</span>
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
             )}

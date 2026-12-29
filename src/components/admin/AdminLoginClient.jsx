@@ -1,24 +1,51 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Lock, Mail, ArrowRight, KeyRound, CheckCircle2, AlertCircle } from "lucide-react";
+import { Lock, Mail, ArrowRight, KeyRound, CheckCircle2, AlertCircle, Globe } from "lucide-react";
 import { BrandMark } from "@/components/BrandMark";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
+import { ADMIN_LOCALES, getAdminMessages } from "@/lib/admin/i18n";
+
+const ADMIN_LOCALE_KEY = "tgh-admin-locale-v1";
 
 export function AdminLoginClient() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const nextPath = searchParams.get("next") || "/admin";
 
-  const [mode, setMode] = useState("login"); // login | forgot
+  const [locale, setLocaleState] = useState("en");
+  const [mode, setMode] = useState("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(null);
   const [info, setInfo] = useState(null);
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(ADMIN_LOCALE_KEY);
+      if (saved === "en" || saved === "uz" || saved === "ru") {
+        setLocaleState(saved);
+      }
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const setLocale = (next) => {
+    setLocaleState(next);
+    try {
+      window.localStorage.setItem(ADMIN_LOCALE_KEY, next);
+    } catch {
+      // Ignore storage errors
+    }
+  };
+
+  const t = getAdminMessages(locale);
+  const l = t.login;
 
   const handleLogin = async (event) => {
     event.preventDefault();
@@ -29,7 +56,7 @@ export function AdminLoginClient() {
     try {
       const supabase = createBrowserSupabaseClient();
       if (!supabase) {
-        setError("Supabase public credentials are not configured.");
+        setError(l.notConfigured);
         setLoading(false);
         return;
       }
@@ -45,13 +72,10 @@ export function AdminLoginClient() {
         return;
       }
 
-      // Confirm user holds an active row in public.admin_users server-side
       const meRes = await fetch("/api/admin/me");
       if (!meRes.ok) {
         await supabase.auth.signOut();
-        setError(
-          "This account is not authorized as an administrator in admin_users. See ADMIN_SETUP.md."
-        );
+        setError(l.notAuthorized);
         setLoading(false);
         return;
       }
@@ -59,7 +83,7 @@ export function AdminLoginClient() {
       router.push(nextPath.startsWith("/admin") ? nextPath : "/admin");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed.");
+      setError(err instanceof Error ? err.message : l.loginFailed);
     } finally {
       setLoading(false);
     }
@@ -74,7 +98,7 @@ export function AdminLoginClient() {
     try {
       const supabase = createBrowserSupabaseClient();
       if (!supabase) {
-        setError("Supabase public credentials are not configured.");
+        setError(l.notConfigured);
         return;
       }
       const { error: resetErr } = await supabase.auth.resetPasswordForEmail(
@@ -87,7 +111,7 @@ export function AdminLoginClient() {
         setError(resetErr.message);
         return;
       }
-      setInfo("Password reset instructions sent if this email exists.");
+      setInfo(l.resetSent);
     } finally {
       setLoading(false);
     }
@@ -95,17 +119,34 @@ export function AdminLoginClient() {
 
   return (
     <div className="relative flex min-h-[100dvh] flex-col items-center justify-center bg-[#F8F3EA] px-4 py-12 dark:bg-[#171717]">
-      <div className="absolute right-4 top-4">
+      <div className="absolute right-4 top-4 flex items-center gap-2">
+        <div className="flex items-center gap-1 rounded-full border border-[#171717]/12 bg-white/80 p-1 dark:border-[#F8F3EA]/12 dark:bg-[#242220]/80">
+          <Globe className="ml-1.5 h-3.5 w-3.5 text-[#C6A267]" />
+          {ADMIN_LOCALES.map((loc) => (
+            <button
+              key={loc.code}
+              type="button"
+              onClick={() => setLocale(loc.code)}
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold transition-colors ${
+                locale === loc.code
+                  ? "bg-[#171717] text-[#F8F3EA] dark:bg-[#E97824] dark:text-white"
+                  : "text-[#655c52] hover:text-[#171717] dark:text-[#a89f93]"
+              }`}
+            >
+              {loc.label}
+            </button>
+          ))}
+        </div>
         <ThemeToggle />
       </div>
       <div className="w-full max-w-md space-y-6">
         <div className="flex flex-col items-center text-center">
           <BrandMark size="card" />
           <p className="mt-4 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#C6A267]">
-            Protected Admin Panel
+            {l.eyebrow}
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold text-[#171717] dark:text-[#F8F3EA]">
-            {mode === "login" ? "Sign In" : "Reset Password"}
+            {mode === "login" ? l.signIn : l.resetPassword}
           </h1>
         </div>
 
@@ -129,7 +170,7 @@ export function AdminLoginClient() {
 
           <div>
             <label htmlFor="admin-email" className="mb-1.5 block text-xs font-semibold">
-              Administrator Email
+              {l.emailLabel}
             </label>
             <div className="relative">
               <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#756b60]" />
@@ -149,7 +190,7 @@ export function AdminLoginClient() {
           {mode === "login" && (
             <div>
               <label htmlFor="admin-password" className="mb-1.5 block text-xs font-semibold">
-                Password
+                {l.passwordLabel}
               </label>
               <div className="relative">
                 <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#756b60]" />
@@ -174,13 +215,13 @@ export function AdminLoginClient() {
           >
             {mode === "login" ? (
               <>
-                <span>{loading ? "Signing in..." : "Sign In"}</span>
+                <span>{loading ? l.signingIn : l.signIn}</span>
                 <ArrowRight className="h-4 w-4" />
               </>
             ) : (
               <>
                 <KeyRound className="h-4 w-4" />
-                <span>{loading ? "Sending..." : "Send Reset Link"}</span>
+                <span>{loading ? l.sending : l.sendResetLink}</span>
               </>
             )}
           </button>
@@ -195,16 +236,16 @@ export function AdminLoginClient() {
               }}
               className="font-semibold text-[#C6A267] hover:text-[#E97824]"
             >
-              {mode === "login" ? "Forgot password?" : "Back to Sign In"}
+              {mode === "login" ? l.forgotPassword : l.backToSignIn}
             </button>
             <Link href="/" className="text-[#756b60] hover:text-[#E97824]">
-              Back to Website
+              {l.backToWebsite}
             </Link>
           </div>
         </form>
 
         <p className="text-center text-[11px] text-[#756b60] dark:text-[#9e9589]">
-          Authorized restaurant staff only. Public registration is disabled.
+          {l.footerNote}
         </p>
       </div>
     </div>

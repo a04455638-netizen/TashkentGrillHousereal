@@ -21,6 +21,12 @@ export async function PATCH(request, { params }) {
       patch.description = body.description ? String(body.description).trim() : null;
       patch.description_verified = Boolean(patch.description);
     }
+    if (body.description_uz !== undefined) {
+      patch.description_uz = body.description_uz ? String(body.description_uz).trim() : null;
+    }
+    if (body.description_ru !== undefined) {
+      patch.description_ru = body.description_ru ? String(body.description_ru).trim() : null;
+    }
     if (body.category_id !== undefined) patch.category_id = String(body.category_id).trim();
     if (body.price_usd !== undefined) {
       const empty = body.price_usd === null || String(body.price_usd).trim() === "";
@@ -64,12 +70,21 @@ export async function PATCH(request, { params }) {
     if (body.is_vegetarian !== undefined) patch.is_vegetarian = Boolean(body.is_vegetarian);
     if (body.is_spicy !== undefined) patch.is_spicy = Boolean(body.is_spicy);
 
-    const { data, error } = await admin
+    let { data, error } = await admin
       .from("products")
       .update(patch)
       .eq("id", id)
       .select("*")
       .single();
+    if (error && /description_(uz|ru)/i.test(error.message || "")) {
+      const { description_uz: _u, description_ru: _r, ...fallbackPatch } = patch;
+      ({ data, error } = await admin
+        .from("products")
+        .update(fallbackPatch)
+        .eq("id", id)
+        .select("*")
+        .single());
+    }
 
     if (error) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 400 });

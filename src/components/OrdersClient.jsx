@@ -41,10 +41,11 @@ const PAYMENT_BADGE_CLASSES = {
     "border-[#171717]/20 bg-[#171717]/8 text-[#756b60] dark:border-[#F8F3EA]/20 dark:text-[#9e9589]",
 };
 
-function formatOrderTimestamp(iso) {
+function formatOrderTimestamp(iso, locale = "en") {
   if (!iso) return "";
   try {
-    return new Intl.DateTimeFormat("en-US", {
+    const loc = locale === "ru" ? "ru-RU" : locale === "uz" ? "uz-UZ" : "en-US";
+    return new Intl.DateTimeFormat(loc, {
       timeZone: "America/Chicago",
       month: "short",
       day: "numeric",
@@ -60,7 +61,11 @@ export function OrdersClient() {
   const hydrated = useHasHydrated();
   const cachedOrders = useOrdersStore((state) => state.orders);
   const { initData, isReady: tgReady, haptic } = useTelegram();
-  const { messages } = useLanguage();
+  const { messages, locale, tProduct } = useLanguage();
+  const o = messages.orders;
+  const s = messages.statuses;
+  const cm = messages.common;
+  const p = messages.payment;
 
   const [dbOrders, setDbOrders] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -218,7 +223,7 @@ export function OrdersClient() {
           </h1>
           <p className="mt-1 flex items-center gap-1.5 text-xs text-[#655c52] dark:text-[#a89f93]">
             <ShieldCheck className="h-3.5 w-3.5 text-[#C6A267]" />
-            <span>Live status synced automatically from Supabase</span>
+            <span>{o.liveSyncSubtitle}</span>
           </p>
         </div>
 
@@ -232,7 +237,7 @@ export function OrdersClient() {
           className="inline-flex items-center gap-1.5 rounded-full border border-[#171717]/12 bg-white px-4 py-2 text-xs font-semibold text-[#4e473f] transition-colors hover:border-[#E97824] hover:text-[#E97824] disabled:opacity-60 dark:border-[#F8F3EA]/12 dark:bg-[#201f1e] dark:text-[#d4cbc0]"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`} />
-          <span>{refreshing ? "Syncing..." : "Refresh"}</span>
+          <span>{refreshing ? cm.syncing : cm.refresh}</span>
         </button>
       </div>
 
@@ -317,7 +322,7 @@ export function OrdersClient() {
                         {isTest && (
                           <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/60 bg-amber-500/15 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.12em] text-amber-800 dark:text-amber-300">
                             <FlaskConical className="h-3 w-3" />
-                            TEST ORDER
+                            {s.TEST_ORDER}
                           </span>
                         )}
                         <span
@@ -328,9 +333,9 @@ export function OrdersClient() {
                         >
                           {isApproved
                             ? isTest
-                              ? "Payment Approved (Simulated)"
-                              : "Payment Approved"
-                            : paymentMeta.label}
+                              ? `${s.APPROVED} (${s.SIMULATED_PAYMENT})`
+                              : s.APPROVED
+                            : s[paymentStatus] || paymentMeta.label}
                         </span>
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.14em] ${
@@ -341,41 +346,37 @@ export function OrdersClient() {
                               : "bg-[#E97824]/12 text-[#E97824]"
                           }`}
                         >
-                          {order.status === "completed"
-                            ? "Completed"
-                            : order.status === "accepted"
-                            ? "Order Accepted"
-                            : getStatusLabel(order.status)}
+                          {s[order.status] || getStatusLabel(order.status)}
                         </span>
                       </div>
 
                       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[#655c52] dark:text-[#a89f93]">
                         <span className="inline-flex items-center gap-1">
                           <Store className="h-3.5 w-3.5 text-[#C6A267]" />
-                          Pickup Only
+                          {cm.pickupOnly}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Clock className="h-3.5 w-3.5 text-[#C6A267]" />
-                          {order.requested_time || "ASAP Pickup"}
+                          {order.requested_time || messages.checkout.asapPickup}
                         </span>
                         {order.created_at && (
-                          <span>{formatOrderTimestamp(order.created_at)}</span>
+                          <span>{formatOrderTimestamp(order.created_at, locale)}</span>
                         )}
                         <span className="font-medium text-[#756b60] dark:text-[#a89f93]">
                           {isTest
-                            ? "Blocked from real kitchen"
+                            ? s.blockedFromRealKitchen
                             : order.kitchen_sent
-                            ? "Sent to kitchen"
+                            ? s.sentToKitchen
                             : paymentStatus === PAYMENT_STATUSES.CANCELLED
-                            ? "Cancelled"
-                            : "Awaiting payment approval"}
+                            ? s.cancelled
+                            : s.heldUntilApproved}
                         </span>
                       </p>
                     </div>
 
                     <div className="text-right">
                       <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#756b60]">
-                        Total
+                        {cm.total}
                       </p>
                       <p className="text-xl font-bold tabular-nums text-[#E97824]">
                         {formatUSD(order.total_cents)}
@@ -390,24 +391,19 @@ export function OrdersClient() {
                         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                         <div>
                           <p className="font-bold">
-                            {order.status === "completed"
-                              ? `Payment Approved · Completed${isTest ? " (Simulated Test)" : ""}`
-                              : order.status === "ready"
-                              ? `Payment Approved · Ready for Pickup${isTest ? " (Simulated)" : ""}`
-                              : order.status === "preparing"
-                              ? `Payment Approved · Preparing${isTest ? " (Simulated)" : ""}`
-                              : `Payment Approved · Order Accepted${isTest ? " (Simulated Test)" : ""}`}
+                            {s.APPROVED} · {s[order.status] || s.accepted}
+                            {isTest ? ` (${s.SIMULATED_PAYMENT})` : ""}
                           </p>
                           <p className="mt-0.5 opacity-90">
                             {isTest
                               ? order.status === "completed"
-                                ? "Simulated test order lifecycle complete. No real funds charged and nothing entered the real kitchen."
-                                : "Simulated test order — no real funds charged, no real food prepared, and blocked from the real kitchen."
+                                ? o.approvedCompletedTestBody
+                                : o.approvedTestBody
                               : order.status === "completed"
-                              ? "Thank you for ordering from Tashkent Grill House! Your pickup order is complete."
+                              ? o.approvedCompletedLiveBody
                               : order.status === "ready"
-                              ? `Your order is ready for pickup at ${RESTAURANT_INFO.address.formatted}.`
-                              : "Your payment is confirmed and your pickup order is moving through preparation."}
+                              ? `${o.approvedReadyLiveBody} ${RESTAURANT_INFO.address.formatted}.`
+                              : o.approvedLiveBody}
                           </p>
                         </div>
                       </div>
@@ -417,11 +413,19 @@ export function OrdersClient() {
                     order.status !== "cancelled" ? (
                     <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C6A267]/30 bg-[#F8F3EA]/65 px-4 py-3 text-xs dark:bg-[#171717]/70">
                       <span className="text-[#4e473f] dark:text-[#d4cbc0]">
-                        {paymentMeta.customerMessage}
+                        {paymentStatus === PAYMENT_STATUSES.PENDING_REVIEW
+                          ? p.msgPending
+                          : paymentStatus === PAYMENT_STATUSES.REJECTED
+                          ? p.msgRejected
+                          : paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED
+                          ? p.msgRecheck
+                          : isTest
+                          ? p.testBannerBody
+                          : p.msgAwaiting}
                         {paymentStatus === PAYMENT_STATUSES.REJECTED &&
                           order.rejection_reason && (
                             <span className="mt-1 block font-semibold text-red-700 dark:text-red-300">
-                              Reason: {order.rejection_reason}
+                              {o.reasonLabel} {order.rejection_reason}
                             </span>
                           )}
                       </span>
@@ -431,14 +435,14 @@ export function OrdersClient() {
                       >
                         <span>
                           {paymentStatus === PAYMENT_STATUSES.REJECTED
-                            ? "Upload New Receipt"
+                            ? o.uploadNewReceipt
                             : paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED
-                            ? "Upload Evidence"
+                            ? o.uploadEvidence
                             : paymentStatus === PAYMENT_STATUSES.PENDING_REVIEW
-                            ? "View Payment Status"
+                            ? o.viewPaymentStatus
                             : needsReceiptAction
-                            ? "Pay & Upload Receipt"
-                            : "View Payment Status"}
+                            ? o.payAndUpload
+                            : o.viewPaymentStatus}
                         </span>
                         <ArrowRight className="h-3.5 w-3.5" />
                       </Link>
@@ -448,7 +452,7 @@ export function OrdersClient() {
                   {/* Animated Pickup Progress Timeline (live DB status, no fake simulator) */}
                   {order.status === "cancelled" && order.rejection_reason && (
                     <div className="rounded-2xl border border-red-500/30 bg-red-500/8 px-4 py-2.5 text-xs text-red-800 dark:text-red-300">
-                      <span className="font-bold">Reason:</span> {order.rejection_reason}
+                      <span className="font-bold">{o.reasonLabel}</span> {order.rejection_reason}
                     </div>
                   )}
                   <OrderStatusTracker
@@ -461,16 +465,16 @@ export function OrdersClient() {
                   <div className="grid gap-4 border-t border-[#171717]/8 pt-4 text-xs dark:border-[#F8F3EA]/8 sm:grid-cols-2">
                     <div className="space-y-2">
                       <p className="font-semibold uppercase tracking-[0.14em] text-[#C6A267]">
-                        Items ({itemCount})
+                        {cm.items} ({itemCount})
                       </p>
                       <ul className="space-y-1.5 text-[#4e473f] dark:text-[#d4cbc0]">
                         {(order.items || []).map((line) => (
                           <li key={line.id} className="flex justify-between gap-2">
                             <span>
-                              {line.quantity} × {line.name}
+                              {line.quantity} × {tProduct(line).name}
                               {line.specialInstructions && (
                                 <span className="block text-[11px] text-[#756b60]">
-                                  Note: {line.specialInstructions}
+                                  {cm.notePrefix} {line.specialInstructions}
                                 </span>
                               )}
                             </span>
@@ -481,7 +485,7 @@ export function OrdersClient() {
                         ))}
                       </ul>
                       <div className="flex justify-between border-t border-[#171717]/8 pt-2 text-sm font-bold text-[#171717] dark:border-[#F8F3EA]/8 dark:text-[#F8F3EA]">
-                        <span>Subtotal</span>
+                        <span>{cm.subtotal}</span>
                         <span className="tabular-nums text-[#E97824]">
                           {formatUSD(order.subtotal_cents)}
                         </span>
@@ -490,20 +494,20 @@ export function OrdersClient() {
 
                     <div className="space-y-2 text-[#4e473f] dark:text-[#d4cbc0]">
                       <p className="font-semibold uppercase tracking-[0.14em] text-[#C6A267]">
-                        Pickup Details
+                        {o.pickupDetails}
                       </p>
                       <p>
-                        <span className="font-semibold">Order ID:</span>{" "}
+                        <span className="font-semibold">{o.orderIdLabel}</span>{" "}
                         <span className="font-mono font-bold">
                           #{order.order_number}
                         </span>
                       </p>
                       <p>
-                        <span className="font-semibold">Guest:</span>{" "}
+                        <span className="font-semibold">{o.guestLabel}</span>{" "}
                         {order.contact_name}
                       </p>
                       <p>
-                        <span className="font-semibold">Phone:</span>{" "}
+                        <span className="font-semibold">{o.phoneLabel}</span>{" "}
                         {order.contact_phone}
                       </p>
                       <p className="text-[11px] text-[#756b60]">

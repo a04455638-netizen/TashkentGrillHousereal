@@ -34,7 +34,9 @@ export function ProductDetailClient({ item, category, relatedItems }) {
   const addItem = useCartStore((state) => state.addItem);
   const { showToast } = useToast();
   const { haptic } = useTelegram();
-  const { messages } = useLanguage();
+  const { messages, tCategory, tProduct } = useLanguage();
+  const locItem = tProduct(item);
+  const locCat = category ? tCategory(category) : null;
 
   const gallery =
     Array.isArray(item.gallery) && item.gallery.length > 0
@@ -59,7 +61,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
     if (result.added) {
       haptic("success");
       setJustAdded(true);
-      showToast(`Added ${quantity} × ${item.name} to bag`);
+      showToast(`${messages.common.added}: ${quantity} × ${locItem.name}`);
       window.setTimeout(() => setJustAdded(false), 1600);
     }
   };
@@ -74,7 +76,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
           className="inline-flex items-center gap-2 rounded-full border border-[#171717]/12 bg-white px-4 py-2 text-xs font-semibold text-[#171717] transition-colors hover:border-[#E97824]/50 hover:text-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#201f1e] dark:text-[#F8F3EA]"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          <span>Back</span>
+          <span>{messages.common.back}</span>
         </button>
 
         {category && (
@@ -82,7 +84,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
             href={`/menu?category=${category.slug}`}
             className="text-xs font-semibold uppercase tracking-[0.16em] text-[#C6A267] hover:text-[#E97824]"
           >
-            {category.name}
+            {locCat?.name}
           </Link>
         )}
       </div>
@@ -115,7 +117,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
             )}
             {item.isFeatured && isOrderable && (
               <span className="absolute left-4 top-4 rounded-full bg-[#171717]/80 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#C6A267] backdrop-blur-md ring-1 ring-[#C6A267]/40">
-                Signature Dish
+                {messages.common.signatureDish}
               </span>
             )}
           </div>
@@ -164,11 +166,11 @@ export function ProductDetailClient({ item, category, relatedItems }) {
             <div>
               {category && (
                 <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-                  {category.name}
+                  {locCat?.name}
                 </p>
               )}
               <h1 className="mt-1 font-serif text-3xl font-semibold leading-tight text-[#171717] dark:text-[#F8F3EA] sm:text-5xl">
-                {item.name}
+                {locItem.name}
               </h1>
             </div>
 
@@ -198,26 +200,26 @@ export function ProductDetailClient({ item, category, relatedItems }) {
             <div className="rounded-2xl border border-[#171717]/10 bg-white p-4 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
               <div className="flex flex-wrap items-center gap-2">
                 <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-[#756b60] dark:text-[#9e9589]">
-                  Menu Description
+                  {messages.product.menuDescription}
                 </p>
                 {item.isHit && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#C6A267]/15 px-2 py-0.5 text-[10px] font-semibold text-[#C6A267]">
-                    <Star className="h-2.5 w-2.5 fill-[#C6A267]" /> Hit
+                    <Star className="h-2.5 w-2.5 fill-[#C6A267]" /> {messages.common.hit}
                   </span>
                 )}
                 {item.isVegetarian && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/12 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                    <Leaf className="h-2.5 w-2.5" /> Vegetarian
+                    <Leaf className="h-2.5 w-2.5" /> {messages.common.vegetarian}
                   </span>
                 )}
                 {item.isSpicy && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[#E97824]/15 px-2 py-0.5 text-[10px] font-semibold text-[#E97824]">
-                    <Flame className="h-2.5 w-2.5" /> Spicy
+                    <Flame className="h-2.5 w-2.5" /> {messages.common.spicy}
                   </span>
                 )}
               </div>
               <p className="mt-1.5 text-sm leading-relaxed text-[#4e473f] dark:text-[#d4cbc0]">
-                {item.description}
+                {locItem.description}
               </p>
               <p className="mt-3 flex items-start gap-2 border-t border-[#171717]/8 pt-2.5 text-[11px] text-[#756b60] dark:border-[#F8F3EA]/8 dark:text-[#9e9589]">
                 <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#C6A267]" />
@@ -232,7 +234,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
               <>
                 <div className="flex items-center justify-between gap-4 rounded-2xl border border-[#171717]/10 bg-white px-4 py-3 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
                   <span className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                    Quantity
+                    {messages.product.quantity}
                   </span>
                   <div className="flex items-center gap-3">
                     <button
@@ -272,9 +274,9 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                     htmlFor="special-instructions"
                     className="mb-2 block text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]"
                   >
-                    Special instructions{" "}
+                    {messages.product.specialInstructions}{" "}
                     <span className="font-normal text-[#756b60] dark:text-[#9e9589]">
-                      (optional)
+                      {messages.common.optional}
                     </span>
                   </label>
                   <textarea
@@ -283,7 +285,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                     maxLength={240}
                     value={instructions}
                     onChange={(event) => setInstructions(event.target.value)}
-                    placeholder="Add preparation preference or utensils note..."
+                    placeholder={messages.product.instructionsPlaceholder}
                     className="w-full rounded-2xl border border-[#171717]/12 bg-white p-3.5 text-sm text-[#171717] placeholder:text-[#8d8277] focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#201f1e] dark:text-[#F8F3EA] dark:placeholder:text-[#8b8277]"
                   />
                   <p className="mt-1 text-right text-[11px] text-[#756b60] dark:text-[#9e9589]">
@@ -304,12 +306,12 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                     {justAdded ? (
                       <>
                         <Check className="h-5 w-5" />
-                        <span>Added to Bag</span>
+                        <span>{messages.common.addedToBag}</span>
                       </>
                     ) : (
                       <>
                         <ShoppingBag className="h-5 w-5" />
-                        <span>Add to Cart · {lineTotalFormatted}</span>
+                        <span>{messages.product.addToCartWithPrice} · {lineTotalFormatted}</span>
                       </>
                     )}
                   </button>
@@ -317,7 +319,7 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                     href="/cart"
                     className="inline-flex h-14 items-center justify-center rounded-full border border-[#171717]/15 bg-white px-6 text-sm font-semibold text-[#171717] transition-colors hover:border-[#E97824] hover:text-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#201f1e] dark:text-[#F8F3EA]"
                   >
-                    View Bag
+                    {messages.product.viewBag}
                   </Link>
                 </div>
               </>
@@ -342,24 +344,22 @@ export function ProductDetailClient({ item, category, relatedItems }) {
                   href="/menu"
                   className="mt-3 inline-flex h-10 items-center rounded-full bg-[#171717] px-5 text-xs font-semibold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#F8F3EA] dark:text-[#171717]"
                 >
-                  Browse available dishes
+                  {messages.product.browseAvailable}
                 </Link>
               </div>
             ) : (
               <div className="rounded-2xl border border-[#C6A267]/35 bg-[#C6A267]/10 p-5">
                 <p className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                  Unavailable for checkout
+                  {messages.product.unavailableTitle}
                 </p>
                 <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#d4cbc0]">
-                  This item&apos;s price is pending verification against the
-                  restaurant menu photograph. It cannot be added to the cart until
-                  confirmed.
+                  {messages.product.pricePendingBody}
                 </p>
                 <Link
                   href="/menu"
                   className="mt-4 inline-flex h-10 items-center rounded-full bg-[#171717] px-5 text-xs font-semibold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#F8F3EA] dark:text-[#171717]"
                 >
-                  Browse priced dishes
+                  {messages.product.browsePriced}
                 </Link>
               </div>
             )}
@@ -372,14 +372,14 @@ export function ProductDetailClient({ item, category, relatedItems }) {
         <section className="mt-16 border-t border-[#171717]/10 pt-10 dark:border-[#F8F3EA]/10">
           <div className="mb-6 flex items-baseline justify-between gap-4">
             <h2 className="font-serif text-2xl font-semibold text-[#171717] dark:text-[#F8F3EA] sm:text-3xl">
-              More from {category?.name || "this section"}
+              {messages.product.moreFrom} {locCat?.name || messages.product.thisSection}
             </h2>
             {category && (
               <Link
                 href={`/menu?category=${category.slug}`}
                 className="text-sm font-semibold text-[#E97824] hover:text-[#d46515]"
               >
-                See all
+                {messages.common.seeAll}
               </Link>
             )}
           </div>

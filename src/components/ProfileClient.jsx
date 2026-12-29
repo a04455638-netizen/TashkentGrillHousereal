@@ -57,7 +57,7 @@ export function ProfileClient() {
                   {displayName}
                 </h2>
                 <span className="rounded-full bg-[#C6A267]/15 px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#C6A267]">
-                  {isTelegram ? "Telegram Mini App" : "Web Guest"}
+                  {isTelegram ? messages.profile.tgMiniAppBadge : messages.profile.webGuestBadge}
                 </span>
               </div>
               {user?.username && (
@@ -78,7 +78,7 @@ export function ProfileClient() {
                 </p>
                 <p className="text-[#655c52] dark:text-[#9e9589]">
                   {isTelegram
-                    ? `Connected (${platform || "Telegram"})`
+                    ? `${messages.profile.connectedPrefix} (${platform || "Telegram"})`
                     : "@TashkentGrillHouseUSA_Bot"}
                 </p>
               </div>
@@ -87,10 +87,10 @@ export function ProfileClient() {
               <ShieldCheck className="h-4 w-4 shrink-0 text-[#C6A267]" />
               <div>
                 <p className="font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                  Session Verification
+                  {messages.profile.sessionTitle}
                 </p>
                 <p className="text-[#655c52] dark:text-[#9e9589]">
-                  {verified ? "Verified Telegram session" : "Guest browsing enabled"}
+                  {verified ? messages.profile.sessionVerified : messages.profile.sessionGuest}
                 </p>
               </div>
             </div>

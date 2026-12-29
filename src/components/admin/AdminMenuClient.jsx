@@ -26,6 +26,8 @@ import {
 } from "lucide-react";
 import { formatUSD } from "@/lib/format";
 import { useToast } from "@/components/ToastProvider";
+import { useAdminLocale } from "@/components/admin/AdminShell";
+import { localizeCategory, localizeProduct } from "@/i18n/catalog";
 
 const EMPTY_FORM = {
   id: null,
@@ -33,6 +35,8 @@ const EMPTY_FORM = {
   name_uz: "",
   name_ru: "",
   description: "",
+  description_uz: "",
+  description_ru: "",
   price_usd: "",
   category_id: "",
   image_url: "",
@@ -56,6 +60,9 @@ function isMissingPrice(product) {
 
 export function AdminMenuClient({ initialProducts, initialCategories, role }) {
   const { showToast } = useToast();
+  const { t, locale } = useAdminLocale();
+  const m = t.menu;
+  const cm = t.common;
   const searchParams = useSearchParams();
   const fileInputRef = useRef(null);
 
@@ -128,6 +135,8 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
       name_uz: product.name_uz || "",
       name_ru: product.name_ru || "",
       description: product.description || "",
+      description_uz: product.description_uz || "",
+      description_ru: product.description_ru || "",
       price_usd:
         product.price_cents !== null && product.price_cents !== undefined
           ? (product.price_cents / 100).toFixed(2)
@@ -210,7 +219,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
   async function handleSave(e) {
     e.preventDefault();
     if (!form.name.trim() || !form.category_id) {
-      showToast("Dish name and category are required.", "error");
+      showToast(m.requiredErr, "error");
       return;
     }
     setSaving(true);
@@ -220,6 +229,8 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
         name_uz: form.name_uz.trim() || null,
         name_ru: form.name_ru.trim() || null,
         description: form.description.trim() || null,
+        description_uz: form.description_uz.trim() || null,
+        description_ru: form.description_ru.trim() || null,
         price_usd: form.price_usd.trim() === "" ? null : Number(form.price_usd),
         category_id: form.category_id,
         image_url: form.image_url || form.gallery[0] || `/images/menu/placeholders/${form.category_id}.svg`,
@@ -247,10 +258,10 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
 
       if (isEdit) {
         setProducts((prev) => prev.map((p) => (p.id === data.product.id ? data.product : p)));
-        showToast("Dish updated & website cache refreshed.");
+        showToast(m.savedToast);
       } else {
         setProducts((prev) => [data.product, ...prev]);
-        showToast("New dish added & live on website.");
+        showToast(m.createdToast);
       }
       setModalOpen(false);
     } finally {
@@ -282,6 +293,8 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
         name_uz: product.name_uz,
         name_ru: product.name_ru,
         description: product.description,
+        description_uz: product.description_uz,
+        description_ru: product.description_ru,
         price_usd: product.price_cents !== null ? (product.price_cents / 100).toFixed(2) : null,
         category_id: product.category_id,
         image_url: product.image_url,
@@ -301,7 +314,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
       return;
     }
     setProducts((prev) => [data.product, ...prev]);
-    showToast("Duplicated as hidden draft.");
+    showToast(m.duplicatedToast);
   }
 
   async function archiveProduct(product) {
@@ -313,7 +326,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
     }
     setProducts((prev) => prev.map((p) => (p.id === data.product.id ? data.product : p)));
     setConfirmArchive(null);
-    showToast(`"${product.name}" archived & hidden from customers.`);
+    showToast(`"${product.name}" ${m.archivedToast}`);
   }
 
   const previewPriceCents =
@@ -327,11 +340,14 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            Live Menu · Automatic Cache Refresh
+            {m.eyebrow}
           </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">Menu Management</h1>
+          <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">{m.title}</h1>
           <p className="mt-1 text-xs text-[#756b60] dark:text-[#a89f93]">
-            {counts.total} dishes · {counts.missingPhotos} missing photos · {counts.missingPrices} pending prices
+            {m.summaryLine
+              .replace("{total}", String(counts.total))
+              .replace("{photos}", String(counts.missingPhotos))
+              .replace("{prices}", String(counts.missingPrices))}
           </p>
         </div>
 
@@ -341,7 +357,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
           className="inline-flex items-center gap-2 rounded-2xl bg-[#E97824] px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-[#E97824]/25 transition hover:bg-[#d46515]"
         >
           <Plus className="h-5 w-5" />
-          <span>Add New Dish</span>
+          <span>{m.addDish}</span>
         </button>
       </div>
 
@@ -354,7 +370,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search dishes (English, Uzbek, Russian)..."
+              placeholder={m.searchPlaceholder}
               className="w-full rounded-2xl border border-[#171717]/12 bg-[#F8F3EA]/60 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#171717] [&::-webkit-search-cancel-button]:appearance-none"
             />
           </div>
@@ -362,13 +378,13 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
-            aria-label="Filter by category"
+            aria-label={m.filterCategoryAria}
             className="rounded-2xl border border-[#171717]/12 bg-[#F8F3EA]/60 px-4 py-2.5 text-sm font-medium outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#171717]"
           >
-            <option value="all">All Categories ({categories.length})</option>
+            <option value="all">{m.allCategories} ({categories.length})</option>
             {categories.map((cat) => (
               <option key={cat.id} value={cat.id}>
-                {cat.name}
+                {localizeCategory(cat, locale).name}
               </option>
             ))}
           </select>
@@ -376,12 +392,12 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
 
         <div className="flex flex-wrap gap-2">
           {[
-            { id: "all", label: `All (${counts.total})` },
-            { id: "available", label: "Available" },
-            { id: "sold_out", label: `Sold Out (${counts.soldOut})` },
-            { id: "missing_photos", label: `Missing Photos (${counts.missingPhotos})`, warn: counts.missingPhotos > 0 },
-            { id: "missing_prices", label: `Missing Prices (${counts.missingPrices})`, warn: counts.missingPrices > 0 },
-            { id: "hidden", label: `Hidden / Archived (${counts.hidden})` },
+            { id: "all", label: `${cm.all} (${counts.total})` },
+            { id: "available", label: m.filterAvailable },
+            { id: "sold_out", label: `${m.filterSoldOut} (${counts.soldOut})` },
+            { id: "missing_photos", label: `${m.missingPhotos} (${counts.missingPhotos})`, warn: counts.missingPhotos > 0 },
+            { id: "missing_prices", label: `${m.missingPrices} (${counts.missingPrices})`, warn: counts.missingPrices > 0 },
+            { id: "hidden", label: `${m.filterHidden} (${counts.hidden})` },
           ].map((tab) => (
             <button
               key={tab.id}
@@ -404,14 +420,18 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
       {/* Product Grid */}
       {filtered.length === 0 ? (
         <div className="rounded-3xl border border-dashed border-[#171717]/20 bg-white/60 p-12 text-center dark:border-[#F8F3EA]/20 dark:bg-[#201f1e]/60">
-          <p className="font-serif text-xl font-semibold">No dishes match your filter</p>
-          <p className="mt-1 text-xs text-[#756b60]">Try clearing search or add a new dish above.</p>
+          <p className="font-serif text-xl font-semibold">{m.noResultsTitle}</p>
+          <p className="mt-1 text-xs text-[#756b60]">{m.noResultsSub}</p>
         </div>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {filtered.map((product) => {
             const noPhoto = isMissingPhoto(product);
             const noPrice = isMissingPrice(product);
+            const locProd = localizeProduct(product, locale);
+            const locCatName = catMap[product.category_id]
+              ? localizeCategory(catMap[product.category_id], locale).name
+              : product.category_id;
             return (
               <div
                 key={product.id}
@@ -425,29 +445,29 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={product.image_url || "/images/menu/placeholders/main-courses.svg"}
-                    alt={product.name}
+                    alt={locProd.name}
                     className="h-full w-full object-cover"
                     loading="lazy"
                   />
                   <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">
                     {!product.is_published && (
                       <span className="rounded-full bg-zinc-900/85 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
-                        Hidden
+                        {cm.hidden}
                       </span>
                     )}
                     {product.is_published && !product.is_available && !noPrice && (
                       <span className="rounded-full bg-red-600/90 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
-                        Sold Out
+                        {cm.soldOut}
                       </span>
                     )}
                     {noPhoto && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-amber-500 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
-                        <ImageOff className="h-3 w-3" /> Photo Needed
+                        <ImageOff className="h-3 w-3" /> {m.photoNeeded}
                       </span>
                     )}
                     {noPrice && (
                       <span className="inline-flex items-center gap-1 rounded-full bg-[#E97824] px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
-                        <DollarSign className="h-3 w-3" /> Price Pending
+                        <DollarSign className="h-3 w-3" /> {cm.pricePending}
                       </span>
                     )}
                   </div>
@@ -457,48 +477,48 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <p className="text-[10px] font-semibold uppercase tracking-wider text-[#C6A267]">
-                        {catMap[product.category_id]?.name || product.category_id}
+                        {locCatName}
                       </p>
-                      <h3 className="truncate font-serif text-lg font-semibold">{product.name}</h3>
+                      <h3 className="truncate font-serif text-lg font-semibold">{locProd.name}</h3>
                     </div>
                     <span className="shrink-0 text-sm font-bold text-[#E97824]">
-                      {noPrice ? "Pending" : formatUSD(product.price_cents)}
+                      {noPrice ? m.pendingShort : formatUSD(product.price_cents)}
                     </span>
                   </div>
 
-                  {product.description && (
+                  {locProd.description && (
                     <p className="mt-1 line-clamp-2 text-xs text-[#756b60] dark:text-[#a89f93]">
-                      {product.description}
+                      {locProd.description}
                     </p>
                   )}
 
                   <div className="mt-2.5 flex flex-wrap gap-1.5">
                     {product.is_featured && (
                       <span className="rounded-full bg-[#C6A267]/15 px-2 py-0.5 text-[10px] font-semibold text-[#9a783d] dark:text-[#C6A267]">
-                        Featured
+                        {m.featured}
                       </span>
                     )}
                     {product.is_hit && (
                       <span className="rounded-full bg-[#E97824]/15 px-2 py-0.5 text-[10px] font-semibold text-[#E97824]">
-                        Popular
+                        {m.popular}
                       </span>
                     )}
                     {product.is_vegetarian && (
                       <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400">
-                        Vegetarian
+                        {m.vegetarian}
                       </span>
                     )}
                     {product.is_spicy && (
                       <span className="rounded-full bg-red-500/15 px-2 py-0.5 text-[10px] font-semibold text-red-700 dark:text-red-400">
-                        Spicy
+                        {m.spicy}
                       </span>
                     )}
                     <span className="rounded-full bg-[#171717]/6 px-2 py-0.5 text-[10px] font-medium text-[#655c52] dark:bg-white/8 dark:text-[#a89f93]">
                       {product.image_source === "restaurant"
-                        ? "Real Photo"
+                        ? m.realPhoto
                         : product.image_source === "ai-generated"
-                        ? "AI Photo"
-                        : "Placeholder"}
+                        ? m.aiPhoto
+                        : m.placeholder}
                     </span>
                   </div>
 
@@ -508,7 +528,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                       onClick={() => openEdit(product)}
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#171717] px-3 py-2 text-xs font-semibold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#F8F3EA] dark:text-[#171717] dark:hover:bg-[#E97824] dark:hover:text-white"
                     >
-                      <Edit3 className="h-3.5 w-3.5" /> Edit
+                      <Edit3 className="h-3.5 w-3.5" /> {cm.edit}
                     </button>
 
                     <button
@@ -518,12 +538,12 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                         quickPatch(
                           product,
                           { is_available: !product.is_available },
-                          !product.is_available ? `"${product.name}" marked available.` : `"${product.name}" marked sold out.`
+                          !product.is_available ? `${locProd.name} — ${cm.available}` : `${locProd.name} — ${cm.soldOut}`
                         )
                       }
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#171717]/12 px-3 py-2 text-xs font-semibold hover:border-[#E97824] disabled:opacity-40 dark:border-[#F8F3EA]/12"
                     >
-                      {product.is_available ? "Mark Sold Out" : "Mark Available"}
+                      {product.is_available ? m.markSoldOut : m.markAvailable}
                     </button>
 
                     <button
@@ -532,18 +552,18 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                         quickPatch(
                           product,
                           { is_published: !product.is_published },
-                          !product.is_published ? `"${product.name}" restored & visible.` : `"${product.name}" hidden from website.`
+                          !product.is_published ? `${locProd.name} — ${m.restore}` : `${locProd.name} — ${cm.hidden}`
                         )
                       }
                       className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#171717]/12 px-2.5 py-1.5 text-[11px] font-semibold hover:border-[#C6A267] dark:border-[#F8F3EA]/12"
                     >
                       {product.is_published ? (
                         <>
-                          <EyeOff className="h-3.5 w-3.5" /> Hide
+                          <EyeOff className="h-3.5 w-3.5" /> {cm.hide}
                         </>
                       ) : (
                         <>
-                          <RotateCcw className="h-3.5 w-3.5" /> Restore
+                          <RotateCcw className="h-3.5 w-3.5" /> {m.restore}
                         </>
                       )}
                     </button>
@@ -552,16 +572,16 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                       <button
                         type="button"
                         onClick={() => duplicateProduct(product)}
-                        title="Duplicate dish"
+                        title={m.duplicate}
                         className="flex-1 inline-flex items-center justify-center gap-1 rounded-xl border border-[#171717]/12 px-2 py-1.5 text-[11px] font-semibold hover:border-[#C6A267] dark:border-[#F8F3EA]/12"
                       >
-                        <Copy className="h-3.5 w-3.5" /> Copy
+                        <Copy className="h-3.5 w-3.5" /> {cm.copy}
                       </button>
                       {(role === "owner" || role === "manager") && product.is_published && (
                         <button
                           type="button"
                           onClick={() => setConfirmArchive(product)}
-                          title="Archive dish"
+                          title={m.archive}
                           className="inline-flex items-center justify-center rounded-xl border border-red-500/25 px-2.5 py-1.5 text-red-600 hover:bg-red-500/10 dark:text-red-400"
                         >
                           <Archive className="h-3.5 w-3.5" />
@@ -595,12 +615,12 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
             >
               <div className="flex items-center justify-between border-b border-[#171717]/10 px-6 py-4 dark:border-[#F8F3EA]/10">
                 <h2 className="font-serif text-2xl font-semibold">
-                  {form.id ? "Edit Dish" : "Add New Dish"}
+                  {form.id ? m.editDish : m.addDish}
                 </h2>
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  aria-label="Close modal"
+                  aria-label={cm.close}
                   className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#171717]/12 dark:border-[#F8F3EA]/15"
                 >
                   <X className="h-4 w-4" />
@@ -613,7 +633,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                   {/* Photo Drag & Drop */}
                   <div>
                     <label className="text-xs font-bold uppercase tracking-wider text-[#C6A267]">
-                      Photos (Auto-optimized to WebP · food-images bucket)
+                      {m.photosLabel}
                     </label>
                     <div
                       onDragOver={(e) => {
@@ -647,9 +667,9 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                         <Upload className="h-6 w-6 text-[#C6A267]" />
                       )}
                       <p className="mt-2 text-xs font-semibold">
-                        {uploading ? "Optimizing & uploading..." : "Tap to upload from phone/computer or drag & drop"}
+                        {uploading ? m.uploadingHint : m.uploadHint}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-[#756b60]">JPG, PNG, or WEBP · up to 10MB each</p>
+                      <p className="mt-0.5 text-[11px] text-[#756b60]">{m.uploadLimit}</p>
                     </div>
 
                     {form.gallery.length > 0 && (
@@ -668,11 +688,11 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                               onClick={() => setForm((p) => ({ ...p, image_url: url }))}
                               className="absolute bottom-0 inset-x-0 bg-black/60 py-0.5 text-[9px] font-bold text-white"
                             >
-                              {form.image_url === url ? "Main" : "Set Main"}
+                              {form.image_url === url ? m.main : m.setMain}
                             </button>
                             <button
                               type="button"
-                              aria-label="Remove photo"
+                              aria-label={m.removePhoto}
                               onClick={() =>
                                 setForm((p) => {
                                   const next = p.gallery.filter((g) => g !== url);
@@ -693,54 +713,78 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                     )}
                   </div>
 
-                  {/* Names */}
+                  {/* Names (EN / UZ / RU) */}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div className="sm:col-span-2">
-                      <label className="text-xs font-semibold">Product Name (English) *</label>
+                      <label className="text-xs font-semibold">{m.nameEn}</label>
                       <input
                         required
                         value={form.name}
                         onChange={(e) => setForm({ ...form, name: e.target.value })}
-                        placeholder="e.g., Tashkent Plov"
+                        placeholder={m.nameEnPlaceholder}
                         className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                       />
                     </div>
                     <div>
-                      <label className="text-xs font-semibold">Name (Oʻzbekcha)</label>
+                      <label className="text-xs font-semibold">{m.nameUz}</label>
                       <input
                         value={form.name_uz}
                         onChange={(e) => setForm({ ...form, name_uz: e.target.value })}
-                        placeholder="Toshkent oshi"
+                        placeholder={m.nameUzPlaceholder}
                         className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                       />
                     </div>
                     <div>
-                      <label className="text-xs font-semibold">Name (Русский)</label>
+                      <label className="text-xs font-semibold">{m.nameRu}</label>
                       <input
                         value={form.name_ru}
                         onChange={(e) => setForm({ ...form, name_ru: e.target.value })}
-                        placeholder="Ташкентский плов"
+                        placeholder={m.nameRuPlaceholder}
                         className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                       />
                     </div>
                   </div>
 
-                  {/* Description */}
-                  <div>
-                    <label className="text-xs font-semibold">Description</label>
-                    <textarea
-                      rows={3}
-                      value={form.description}
-                      onChange={(e) => setForm({ ...form, description: e.target.value })}
-                      placeholder="Short verified dish description..."
-                      className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
-                    />
+                  {/* Descriptions (EN / UZ / RU) */}
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-semibold">{m.descEn}</label>
+                      <textarea
+                        rows={2}
+                        value={form.description}
+                        onChange={(e) => setForm({ ...form, description: e.target.value })}
+                        placeholder={m.descEnPlaceholder}
+                        className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
+                      />
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label className="text-xs font-semibold">{m.descUz}</label>
+                        <textarea
+                          rows={2}
+                          value={form.description_uz}
+                          onChange={(e) => setForm({ ...form, description_uz: e.target.value })}
+                          placeholder={m.descUzPlaceholder}
+                          className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold">{m.descRu}</label>
+                        <textarea
+                          rows={2}
+                          value={form.description_ru}
+                          onChange={(e) => setForm({ ...form, description_ru: e.target.value })}
+                          placeholder={m.descRuPlaceholder}
+                          className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   {/* Price & Category */}
                   <div className="grid gap-3 sm:grid-cols-2">
                     <div>
-                      <label className="text-xs font-semibold">Price (USD) — leave blank if pending</label>
+                      <label className="text-xs font-semibold">{m.priceUsd}</label>
                       <div className="relative mt-1">
                         <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm text-[#756b60]">$</span>
                         <input
@@ -757,13 +801,13 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
 
                     <div>
                       <div className="flex items-center justify-between">
-                        <label className="text-xs font-semibold">Category *</label>
+                        <label className="text-xs font-semibold">{m.categoryLabel}</label>
                         <button
                           type="button"
                           onClick={() => setCreatingCat((v) => !v)}
                           className="text-[11px] font-bold text-[#E97824]"
                         >
-                          {creatingCat ? "Cancel" : "+ New Category"}
+                          {creatingCat ? cm.cancel : m.newCategory}
                         </button>
                       </div>
                       {creatingCat ? (
@@ -771,7 +815,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                           <input
                             value={newCatName}
                             onChange={(e) => setNewCatName(e.target.value)}
-                            placeholder="Category name"
+                            placeholder={m.newCategoryPlaceholder}
                             className="flex-1 rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3 py-2 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                           />
                           <button
@@ -779,7 +823,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                             onClick={handleInlineCreateCategory}
                             className="rounded-xl bg-[#E97824] px-3 py-2 text-xs font-bold text-white"
                           >
-                            Add
+                            {cm.add}
                           </button>
                         </div>
                       ) : (
@@ -790,7 +834,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                           className="mt-1 w-full rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
                         >
                           {categories.map((c) => (
-                            <option key={c.id} value={c.id}>{c.name}</option>
+                            <option key={c.id} value={c.id}>{localizeCategory(c, locale).name}</option>
                           ))}
                         </select>
                       )}
@@ -800,12 +844,12 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                   {/* Toggles */}
                   <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
                     {[
-                      { key: "is_available", label: "Available", icon: Check },
-                      { key: "is_published", label: "Published", icon: Eye },
-                      { key: "is_featured", label: "Featured", icon: Star },
-                      { key: "is_popular", label: "Popular", icon: Sparkles },
-                      { key: "is_vegetarian", label: "Vegetarian", icon: Leaf },
-                      { key: "is_spicy", label: "Spicy", icon: Flame },
+                      { key: "is_available", label: cm.available, icon: Check },
+                      { key: "is_published", label: m.published, icon: Eye },
+                      { key: "is_featured", label: m.featured, icon: Star },
+                      { key: "is_popular", label: m.popular, icon: Sparkles },
+                      { key: "is_vegetarian", label: m.vegetarian, icon: Leaf },
+                      { key: "is_spicy", label: m.spicy, icon: Flame },
                     ].map((tgl) => {
                       const Icon = tgl.icon;
                       const active = Boolean(form[tgl.key]);
@@ -831,7 +875,7 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                 {/* Right Live Product Card Preview */}
                 <div className="flex flex-col gap-4 lg:col-span-5">
                   <p className="text-xs font-bold uppercase tracking-wider text-[#C6A267]">
-                    Live Customer Card Preview
+                    {m.livePreview} ({locale.toUpperCase()})
                   </p>
                   <div className="overflow-hidden rounded-3xl border border-[#171717]/10 bg-[#F8F3EA]/40 shadow-md dark:border-[#F8F3EA]/10 dark:bg-[#171717]">
                     <div className="aspect-[4/3] w-full overflow-hidden bg-[#ebe3d5] dark:bg-[#262523]">
@@ -842,26 +886,36 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                           form.gallery[0] ||
                           `/images/menu/placeholders/${form.category_id || "main-courses"}.svg`
                         }
-                        alt={form.name || "Preview"}
+                        alt={form.name || m.previewPlaceholderName}
                         className="h-full w-full object-cover"
                       />
                     </div>
                     <div className="p-4">
                       <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-                        {catMap[form.category_id]?.name || "Category"}
+                        {catMap[form.category_id]
+                          ? localizeCategory(catMap[form.category_id], locale).name
+                          : m.categoryLabel}
                       </p>
                       <h3 className="mt-1 font-serif text-xl font-semibold">
-                        {form.name || "Dish Name"}
+                        {(locale === "uz" ? form.name_uz : locale === "ru" ? form.name_ru : form.name) ||
+                          form.name ||
+                          m.previewPlaceholderName}
                       </h3>
                       <p className="mt-1 line-clamp-2 text-xs text-[#655c52] dark:text-[#a89f93]">
-                        {form.description || "Verified dish description will appear here."}
+                        {(locale === "uz"
+                          ? form.description_uz
+                          : locale === "ru"
+                          ? form.description_ru
+                          : form.description) ||
+                          form.description ||
+                          m.previewPlaceholderDesc}
                       </p>
                       <div className="mt-4 flex items-center justify-between">
                         <span className="text-base font-bold text-[#E97824]">
-                          {previewPriceCents !== null ? formatUSD(previewPriceCents) : "Price Pending"}
+                          {previewPriceCents !== null ? formatUSD(previewPriceCents) : cm.pricePending}
                         </span>
                         <span className="rounded-full bg-[#171717] px-3.5 py-1.5 text-xs font-bold text-[#F8F3EA] dark:bg-[#E97824] dark:text-white">
-                          {form.is_available && previewPriceCents !== null ? "Add" : "Unavailable"}
+                          {form.is_available && previewPriceCents !== null ? m.previewAdd : m.previewUnavailable}
                         </span>
                       </div>
                     </div>
@@ -874,14 +928,14 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                       className="flex w-full items-center justify-center gap-2 rounded-2xl bg-[#E97824] py-3.5 text-sm font-bold text-white shadow-lg shadow-[#E97824]/25 hover:bg-[#d46515] disabled:opacity-60"
                     >
                       {saving && <Loader2 className="h-4 w-4 animate-spin" />}
-                      <span>{form.id ? "Save Changes" : "Publish Dish"}</span>
+                      <span>{form.id ? m.saveChanges : m.publishDish}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setModalOpen(false)}
                       className="w-full rounded-2xl border border-[#171717]/15 py-2.5 text-xs font-semibold dark:border-[#F8F3EA]/15"
                     >
-                      Cancel
+                      {cm.cancel}
                     </button>
                   </div>
                 </div>
@@ -908,9 +962,9 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
               exit={{ opacity: 0, scale: 0.95 }}
               className="relative z-10 w-full max-w-sm rounded-3xl bg-white p-6 shadow-2xl dark:bg-[#201f1e]"
             >
-              <h3 className="font-serif text-xl font-semibold">Archive & Hide Dish?</h3>
+              <h3 className="font-serif text-xl font-semibold">{m.archiveTitle}</h3>
               <p className="mt-2 text-xs text-[#655c52] dark:text-[#a89f93]">
-                <strong>{confirmArchive.name}</strong> will be hidden from the customer website and marked unavailable. Past order history stays intact, and you can restore it anytime.
+                <strong>{localizeProduct(confirmArchive, locale).name}</strong> {m.archiveBody}
               </p>
               <div className="mt-5 flex gap-2">
                 <button
@@ -918,14 +972,14 @@ export function AdminMenuClient({ initialProducts, initialCategories, role }) {
                   onClick={() => setConfirmArchive(null)}
                   className="flex-1 rounded-xl border border-[#171717]/15 py-2.5 text-xs font-semibold dark:border-[#F8F3EA]/15"
                 >
-                  Cancel
+                  {cm.cancel}
                 </button>
                 <button
                   type="button"
                   onClick={() => archiveProduct(confirmArchive)}
                   className="flex-1 rounded-xl bg-red-600 py-2.5 text-xs font-bold text-white hover:bg-red-700"
                 >
-                  Archive Dish
+                  {m.archiveBtn}
                 </button>
               </div>
             </motion.div>

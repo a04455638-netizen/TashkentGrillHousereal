@@ -13,7 +13,7 @@ export function MenuBrowser({ categories, items }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { haptic } = useTelegram();
-  const { messages } = useLanguage();
+  const { messages, tCategory, tProduct } = useLanguage();
 
   const initialCategory = searchParams.get("category") || "all";
   const [selectedCategory, setSelectedCategory] = useState(
@@ -90,13 +90,17 @@ export function MenuBrowser({ categories, items }) {
         selectedCategory === "all" || item.categoryId === selectedCategory;
       if (!catMatches) return false;
       if (!normalized) return true;
-      const catName = categoryMap[item.categoryId]?.name?.toLowerCase() || "";
+      const locItem = tProduct(item);
+      const locCat = tCategory(categoryMap[item.categoryId]);
+      const catName = (categoryMap[item.categoryId]?.name || "").toLowerCase();
       return (
         item.name.toLowerCase().includes(normalized) ||
+        locItem.name.toLowerCase().includes(normalized) ||
+        locCat.name.toLowerCase().includes(normalized) ||
         catName.includes(normalized)
       );
     });
-  }, [items, selectedCategory, searchQuery, categoryMap]);
+  }, [items, selectedCategory, searchQuery, categoryMap, tProduct, tCategory]);
 
   const groupedSections = useMemo(() => {
     if (selectedCategory !== "all" || searchQuery.trim().length > 0) {
@@ -143,7 +147,7 @@ export function MenuBrowser({ categories, items }) {
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             placeholder={messages.common.searchPlaceholder}
-            aria-label="Search menu items"
+            aria-label={messages.common.searchAriaLabel}
             className="h-12 w-full rounded-full border border-[#171717]/12 bg-white pl-11 pr-11 text-sm text-[#171717] placeholder:text-[#8d8277] shadow-sm transition-colors focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#201f1e] dark:text-[#F8F3EA] dark:placeholder:text-[#8b8277] [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:appearance-none"
           />
           {searchQuery && (
@@ -208,7 +212,7 @@ export function MenuBrowser({ categories, items }) {
                   />
                 )}
                 <span className="relative z-10">
-                  {category.name}{" "}
+                  {tCategory(category).name}{" "}
                   <span className={active ? "text-[#C6A267] dark:text-white/80" : "text-[#8d8277]"}>
                     ({count})
                   </span>
@@ -225,7 +229,7 @@ export function MenuBrowser({ categories, items }) {
         <span>
           {messages.menu.transparencyNotePrefix}{" "}
           <strong>{messages.menu.transparencyNoteStrong}</strong>{" "}
-          (Greek Salad, Éclair) {messages.menu.transparencyNoteSuffix}
+          {messages.menu.transparencyNoteSuffix}
         </span>
       </div>
 
@@ -267,14 +271,14 @@ export function MenuBrowser({ categories, items }) {
                     id={`heading-${category.id}`}
                     className="font-serif text-2xl font-semibold text-[#171717] dark:text-[#F8F3EA] sm:text-3xl"
                   >
-                    {category.name}
+                    {tCategory(category).name}
                   </h2>
                   <p className="mt-0.5 text-xs text-[#756b60] dark:text-[#9e9589] sm:text-sm">
-                    {category.description}
+                    {tCategory(category).description}
                   </p>
                 </div>
                 <span className="shrink-0 text-xs font-medium text-[#C6A267]">
-                  {sectionItems.length} items
+                  {sectionItems.length} {messages.common.items}
                 </span>
               </div>
 
@@ -292,7 +296,7 @@ export function MenuBrowser({ categories, items }) {
             <ProductCard
               key={item.id}
               item={item}
-              categoryName={categoryMap[item.categoryId]?.name}
+              categoryName={tCategory(categoryMap[item.categoryId])?.name}
             />
           ))}
         </div>

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { getMessages, LOCALES } from "@/i18n/messages";
+import { localizeCategory, localizeProduct } from "@/i18n/catalog";
 
 const STORAGE_KEY = "tgh-locale-v1";
 
@@ -10,6 +11,8 @@ const LanguageContext = createContext({
   locales: LOCALES,
   messages: getMessages("en"),
   setLocale: () => {},
+  tCategory: (cat) => localizeCategory(cat, "en"),
+  tProduct: (item) => localizeProduct(item, "en"),
 });
 
 export function LanguageProvider({ children }) {
@@ -38,14 +41,19 @@ export function LanguageProvider({ children }) {
     }
   }, []);
 
+  const tCategory = useCallback((cat) => localizeCategory(cat, locale), [locale]);
+  const tProduct = useCallback((item) => localizeProduct(item, locale), [locale]);
+
   const value = useMemo(
     () => ({
       locale,
       locales: LOCALES,
       messages: getMessages(locale),
       setLocale,
+      tCategory,
+      tProduct,
     }),
-    [locale, setLocale]
+    [locale, setLocale, tCategory, tProduct]
   );
 
   return (

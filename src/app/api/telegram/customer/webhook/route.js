@@ -10,7 +10,7 @@ import {
   sendTelegramPhotoBuffer,
   sendTelegramPhotoUrl,
 } from "@/lib/telegram/botApi";
-import { BOT_TEXT, normalizeLocale } from "@/lib/telegram/i18n";
+import { BOT_TEXT, formatBotStatus, normalizeLocale } from "@/lib/telegram/i18n";
 import { formatUSD } from "@/lib/format";
 
 function getMiniAppUrl(subpath = "/menu") {
@@ -118,7 +118,7 @@ async function sendOrdersList(token, chatId, tgUserId, locale) {
 
   const lines = orders.map(
     (o) =>
-      `• ${o.is_test ? "🧪 [TEST] " : ""}#${o.order_number} — ${formatUSD(o.total_cents) || "$0.00"} (${o.status.replace(/_/g, " ")} / ${o.payment_status})`
+      `• ${o.is_test ? "🧪 [TEST] " : ""}#${o.order_number} — ${formatUSD(o.total_cents) || "$0.00"} (${formatBotStatus(o.status, locale)} / ${formatBotStatus(o.payment_status, locale)})`
   );
   return sendTelegramMessage(token, {
     chatId,

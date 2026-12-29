@@ -24,7 +24,8 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
 
   const { showToast } = useToast();
   const { haptic } = useTelegram();
-  const { messages } = useLanguage();
+  const { messages, tProduct } = useLanguage();
+  const locProduct = tProduct(item);
 
   const formattedPrice = formatUSD(item.priceCents);
   const isPricePending = !item.priceVerified || formattedPrice === null;
@@ -38,7 +39,7 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
     if (!isOrderable) {
       haptic("warning");
       showToast(
-        isSoldOut ? messages.common.soldOutToast : "Price confirmation pending for this item.",
+        isSoldOut ? messages.common.soldOutToast : messages.common.pricePendingToast,
         "info"
       );
       return;
@@ -46,7 +47,7 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
     const result = addItem(item, 1, "");
     if (result.added) {
       haptic("success");
-      showToast(`Added ${item.name} to bag`);
+      showToast(`${messages.common.added}: ${locProduct.name}`);
     }
   };
 
@@ -79,7 +80,7 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
         <div className="relative aspect-[4/3] w-full overflow-hidden">
           <ProductImage
             src={item.image}
-            alt={item.name}
+            alt={locProduct.name}
             categoryId={item.categoryId}
             imageSource={item.imageSource}
             priority={priority}
@@ -92,12 +93,12 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
           {item.isHit && isOrderable && (
             <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-[#171717]/82 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#C6A267] backdrop-blur-md ring-1 ring-[#C6A267]/45">
               <Star className="h-2.5 w-2.5 fill-[#C6A267]" />
-              Hit
+              {messages.common.hit}
             </span>
           )}
           {!item.isHit && item.isFeatured && isOrderable && (
             <span className="absolute left-3 top-3 rounded-full bg-[#171717]/80 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#C6A267] backdrop-blur-md ring-1 ring-[#C6A267]/40">
-              Signature
+              {messages.common.signature}
             </span>
           )}
           {isSoldOut && (
@@ -109,14 +110,14 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
           {isPricePending && (
             <span className="absolute left-2 top-2 inline-flex max-w-[calc(100%-16px)] items-center gap-1 whitespace-nowrap rounded-full bg-[#171717]/88 px-2 py-0.5 text-[9px] font-semibold uppercase tracking-[0.06em] text-[#F8F3EA] backdrop-blur-md ring-1 ring-[#F8F3EA]/20 min-[360px]:left-3 min-[360px]:top-3 min-[360px]:px-2.5 min-[360px]:py-1 min-[360px]:text-[10px]">
               <Clock className="h-2.5 w-2.5 shrink-0 text-[#C6A267] min-[360px]:h-3 min-[360px]:w-3" />
-              <span className="truncate">Pending</span>
+              <span className="truncate">{messages.common.pricePendingShort}</span>
             </span>
           )}
           {(item.isVegetarian || item.isSpicy) && (
             <div className="absolute right-2.5 top-2.5 flex items-center gap-1">
               {item.isVegetarian && (
                 <span
-                  title="Vegetarian"
+                  title={messages.common.vegetarian}
                   className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#171717]/75 text-emerald-400 backdrop-blur-md"
                 >
                   <Leaf className="h-3.5 w-3.5" />
@@ -124,7 +125,7 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
               )}
               {item.isSpicy && (
                 <span
-                  title="Spicy"
+                  title={messages.common.spicy}
                   className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#171717]/75 text-[#E97824] backdrop-blur-md"
                 >
                   <Flame className="h-3.5 w-3.5" />
@@ -141,7 +142,7 @@ export function ProductCard({ item, categoryName = null, priority = false }) {
             </span>
           )}
           <h3 className="line-clamp-2 font-serif text-[15px] font-semibold leading-snug text-[#171717] transition-colors group-hover:text-[#E97824] dark:text-[#F8F3EA] min-[360px]:text-[17px] sm:text-[20px]">
-            {item.name}
+            {locProduct.name}
           </h3>
 
           <div className="mt-auto flex items-center justify-between gap-2 pt-3.5">

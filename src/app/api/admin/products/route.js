@@ -94,6 +94,8 @@ export async function POST(request) {
       name_uz: body?.name_uz ? String(body.name_uz).trim() : null,
       name_ru: body?.name_ru ? String(body.name_ru).trim() : null,
       description: body?.description ? String(body.description).trim() : null,
+      description_uz: body?.description_uz ? String(body.description_uz).trim() : null,
+      description_ru: body?.description_ru ? String(body.description_ru).trim() : null,
       description_verified: Boolean(body?.description),
       price_cents: priceCents,
       price_verified: priceCents !== null,
@@ -108,11 +110,19 @@ export async function POST(request) {
       is_spicy: Boolean(body?.is_spicy),
     };
 
-    const { data, error } = await admin
+    let { data, error } = await admin
       .from("products")
       .insert(payload)
       .select("*")
       .single();
+    if (error && /description_(uz|ru)/i.test(error.message || "")) {
+      const { description_uz: _u, description_ru: _r, ...fallbackPayload } = payload;
+      ({ data, error } = await admin
+        .from("products")
+        .insert(fallbackPayload)
+        .select("*")
+        .single());
+    }
 
     if (error) {
       return NextResponse.json({ ok: false, error: error.message }, { status: 400 });

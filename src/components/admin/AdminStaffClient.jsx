@@ -5,16 +5,14 @@ import { UserPlus, Shield, CheckCircle2, Ban } from "lucide-react";
 import { ROLE_LABELS } from "@/lib/admin/roles";
 import { formatChicagoDateTime } from "@/lib/admin/timezone";
 import { useToast } from "@/components/ToastProvider";
-
-const ROLE_DESC = {
-  owner: "Full administrative access including payment destination & staff management.",
-  manager: "Menu, categories, orders, customers, analytics & payment verification.",
-  kitchen: "Paid approved orders only and preparation status transitions.",
-  developer: "Technical diagnostics, system health, menu & non-sensitive settings.",
-};
+import { useAdminLocale } from "@/components/admin/AdminShell";
 
 export function AdminStaffClient({ initialStaff, currentAdminId }) {
   const { showToast } = useToast();
+  const { t } = useAdminLocale();
+  const sf = t.staff;
+  const rl = t.roles;
+  const cm = t.common;
   const [staff, setStaff] = useState(initialStaff || []);
   const [form, setForm] = useState({ email: "", auth_user_id: "", telegram_user_id: "", role: "manager" });
   const [adding, setAdding] = useState(false);
@@ -57,27 +55,27 @@ export function AdminStaffClient({ initialStaff, currentAdminId }) {
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            Owner Only · Enforced on Server & Database
+            {sf.eyebrow}
           </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">Staff & Permissions</h1>
+          <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">{sf.title}</h1>
         </div>
         <button
           type="button"
           onClick={() => setAdding((v) => !v)}
           className="inline-flex items-center gap-2 rounded-2xl bg-[#E97824] px-5 py-3 text-xs font-bold text-white"
         >
-          <UserPlus className="h-4 w-4" /> Add Staff Record
+          <UserPlus className="h-4 w-4" /> {sf.addStaff}
         </button>
       </div>
 
       {/* Role Legend */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {Object.entries(ROLE_LABELS).map(([key, label]) => (
+        {Object.keys(ROLE_LABELS).map((key) => (
           <div key={key} className="rounded-2xl border border-[#171717]/10 bg-white p-4 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase text-[#E97824]">
-              <Shield className="h-3.5 w-3.5" /> {label}
+              <Shield className="h-3.5 w-3.5" /> {rl[key] || ROLE_LABELS[key]}
             </p>
-            <p className="mt-1.5 text-xs text-[#655c52] dark:text-[#a89f93]">{ROLE_DESC[key]}</p>
+            <p className="mt-1.5 text-xs text-[#655c52] dark:text-[#a89f93]">{rl[`${key}Desc`]}</p>
           </div>
         ))}
       </div>
@@ -90,7 +88,7 @@ export function AdminStaffClient({ initialStaff, currentAdminId }) {
           <input
             required
             type="email"
-            placeholder="Staff email *"
+            placeholder={sf.emailPlaceholder}
             value={form.email}
             onChange={(e) => setForm({ ...form, email: e.target.value })}
             className="rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
@@ -100,33 +98,33 @@ export function AdminStaffClient({ initialStaff, currentAdminId }) {
             onChange={(e) => setForm({ ...form, role: e.target.value })}
             className="rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
           >
-            <option value="owner">Owner</option>
-            <option value="manager">Manager</option>
-            <option value="kitchen">Kitchen</option>
-            <option value="developer">Developer</option>
+            <option value="owner">{rl.owner}</option>
+            <option value="manager">{rl.manager}</option>
+            <option value="kitchen">{rl.kitchen}</option>
+            <option value="developer">{rl.developer}</option>
           </select>
           <input
-            placeholder="Supabase Auth User UUID (create user in Supabase Auth first)"
+            placeholder={sf.authUuidPlaceholder}
             value={form.auth_user_id}
             onChange={(e) => setForm({ ...form, auth_user_id: e.target.value })}
             className="rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
           />
           <input
-            placeholder="Telegram User ID (optional, for admin bot)"
+            placeholder={sf.tgIdPlaceholder}
             value={form.telegram_user_id}
             onChange={(e) => setForm({ ...form, telegram_user_id: e.target.value })}
             className="rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
           />
           <div className="flex gap-2 sm:col-span-2">
             <button type="submit" className="rounded-xl bg-[#E97824] px-5 py-2.5 text-xs font-bold text-white">
-              Save Staff Member
+              {sf.saveStaff}
             </button>
             <button
               type="button"
               onClick={() => setAdding(false)}
               className="rounded-xl border border-[#171717]/15 px-4 py-2.5 text-xs font-semibold dark:border-[#F8F3EA]/15"
             >
-              Cancel
+              {cm.cancel}
             </button>
           </div>
         </form>
@@ -141,10 +139,10 @@ export function AdminStaffClient({ initialStaff, currentAdminId }) {
           >
             <div>
               <p className="font-semibold">
-                {m.email} {m.id === currentAdminId && <span className="text-xs text-[#C6A267]">(You)</span>}
+                {m.email} {m.id === currentAdminId && <span className="text-xs text-[#C6A267]">{cm.you}</span>}
               </p>
               <p className="text-xs text-[#756b60]">
-                Added {formatChicagoDateTime(m.created_at)}
+                {sf.addedLabel} {formatChicagoDateTime(m.created_at)}
                 {m.telegram_user_id ? ` · Telegram ID: ${m.telegram_user_id}` : ""}
               </p>
             </div>
@@ -153,13 +151,13 @@ export function AdminStaffClient({ initialStaff, currentAdminId }) {
               <select
                 value={m.role}
                 disabled={m.id === currentAdminId}
-                onChange={(e) => updateMember(m.id, { role: e.target.value }, "Role updated.")}
+                onChange={(e) => updateMember(m.id, { role: e.target.value }, cm.save)}
                 className="rounded-xl border border-[#171717]/15 bg-transparent px-3 py-1.5 text-xs font-bold uppercase dark:border-[#F8F3EA]/15"
               >
-                <option value="owner">Owner</option>
-                <option value="manager">Manager</option>
-                <option value="kitchen">Kitchen</option>
-                <option value="developer">Developer</option>
+                <option value="owner">{rl.owner}</option>
+                <option value="manager">{rl.manager}</option>
+                <option value="kitchen">{rl.kitchen}</option>
+                <option value="developer">{rl.developer}</option>
               </select>
 
               {m.id !== currentAdminId && (
@@ -169,7 +167,7 @@ export function AdminStaffClient({ initialStaff, currentAdminId }) {
                     updateMember(
                       m.id,
                       { is_active: !m.is_active },
-                      m.is_active ? "Staff account disabled." : "Staff account enabled."
+                      m.is_active ? cm.disabled : cm.enabled
                     )
                   }
                   className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold ${
@@ -179,7 +177,7 @@ export function AdminStaffClient({ initialStaff, currentAdminId }) {
                   }`}
                 >
                   {m.is_active ? <Ban className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
-                  {m.is_active ? "Disable" : "Enable"}
+                  {m.is_active ? sf.disable : sf.enable}
                 </button>
               )}
             </div>

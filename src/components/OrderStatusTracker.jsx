@@ -10,6 +10,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ORDER_STATUSES } from "@/data/restaurant";
+import { useLanguage } from "@/components/LanguageProvider";
 
 const STATUS_ICONS = {
   pending: Clock,
@@ -30,11 +31,23 @@ export function OrderStatusTracker({
   isTest = false,
   onSimulateStatus = null,
 }) {
+  const { messages } = useLanguage();
   const isCancelled = status === "cancelled";
   const isCompleted = status === "completed";
 
   // Linear pickup-only track: Payment Pending -> Payment Approved -> Preparing -> Ready for Pickup -> Completed
-  const steps = ORDER_STATUSES.filter((entry) => entry.id !== "cancelled");
+  const DESC_MAP = {
+    pending: messages.statuses.stepDescPending,
+    accepted: messages.statuses.stepDescAccepted,
+    preparing: messages.statuses.stepDescPreparing,
+    ready: messages.statuses.stepDescReady,
+    completed: messages.statuses.stepDescCompleted,
+  };
+  const steps = ORDER_STATUSES.filter((entry) => entry.id !== "cancelled").map((entry) => ({
+    ...entry,
+    label: messages.statuses[entry.id] || entry.label,
+    description: DESC_MAP[entry.id] || entry.description,
+  }));
 
   const activeIndex = isCancelled
     ? -1
@@ -61,9 +74,9 @@ export function OrderStatusTracker({
         >
           <XCircle className="h-6 w-6 shrink-0" />
           <div>
-            <p className="text-sm font-bold">Order Cancelled</p>
+            <p className="text-sm font-bold">{messages.orders.cancelledTitle}</p>
             <p className="text-xs opacity-90">
-              This order has been cancelled.
+              {messages.orders.cancelledBody}
             </p>
           </div>
         </motion.div>
@@ -193,7 +206,7 @@ export function OrderStatusTracker({
                     {(isActive || (isCompleted && idx === steps.length - 1)) && (
                       <p className="mt-1 text-xs text-[#655c52] dark:text-[#a89f93]">
                         {isTest
-                          ? "Simulated test lifecycle stage (no real food or kitchen dispatch)."
+                          ? messages.statuses.stepDescTest
                           : step.description}
                       </p>
                     )}

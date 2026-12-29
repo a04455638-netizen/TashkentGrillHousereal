@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, createContext, useContext } from "react";
+import { useState, useEffect, createContext, useContext, useCallback } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
@@ -52,11 +52,34 @@ const NAV_ITEMS = [
   { key: "system", href: "/admin/system", icon: Activity, section: "system" },
 ];
 
+const ADMIN_LOCALE_KEY = "tgh-admin-locale-v1";
+
 export function AdminShell({ session, children }) {
   const pathname = usePathname();
   const router = useRouter();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [locale, setLocale] = useState("en");
+  const [locale, setLocaleState] = useState("en");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(ADMIN_LOCALE_KEY);
+      if (saved && (saved === "en" || saved === "uz" || saved === "ru")) {
+        setLocaleState(saved);
+      }
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
+
+  const setLocale = useCallback((nextLocale) => {
+    if (nextLocale !== "en" && nextLocale !== "uz" && nextLocale !== "ru") return;
+    setLocaleState(nextLocale);
+    try {
+      window.localStorage.setItem(ADMIN_LOCALE_KEY, nextLocale);
+    } catch {
+      // Ignore storage restrictions
+    }
+  }, []);
 
   const t = getAdminMessages(locale);
   const role = session?.role || "kitchen";
@@ -92,7 +115,7 @@ export function AdminShell({ session, children }) {
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label="Admin navigation">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4" aria-label={t.brandLabel}>
         {allowedNav.map((item) => {
           const Icon = item.icon;
           const active = isActive(item.href);
@@ -183,7 +206,7 @@ export function AdminShell({ session, children }) {
                 <button
                   type="button"
                   onClick={() => setDrawerOpen(false)}
-                  aria-label="Close admin menu"
+                  aria-label={t.common.close}
                   className="absolute right-3 top-4 inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#171717]/12 dark:border-[#F8F3EA]/15"
                 >
                   <X className="h-4 w-4" />
@@ -202,7 +225,7 @@ export function AdminShell({ session, children }) {
               <button
                 type="button"
                 onClick={() => setDrawerOpen(true)}
-                aria-label="Open admin menu"
+                aria-label={t.brandLabel}
                 className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-[#171717]/12 bg-white dark:border-[#F8F3EA]/12 dark:bg-[#242220] lg:hidden"
               >
                 <Menu className="h-5 w-5" />

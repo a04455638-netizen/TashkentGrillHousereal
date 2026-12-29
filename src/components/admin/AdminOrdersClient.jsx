@@ -19,16 +19,17 @@ import { formatUSD } from "@/lib/format";
 import { formatChicagoDateTime } from "@/lib/admin/timezone";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
 import { useToast } from "@/components/ToastProvider";
+import { useAdminLocale } from "@/components/admin/AdminShell";
 
-const ORDER_TABS = [
-  { id: "all", label: "All" },
-  { id: "awaiting_payment", label: "Awaiting Payment" },
-  { id: "pending_verification", label: "Pending Verification" },
-  { id: "accepted", label: "Payment Approved" },
-  { id: "preparing", label: "Preparing" },
-  { id: "ready", label: "Ready for Pickup" },
-  { id: "completed", label: "Completed" },
-  { id: "cancelled", label: "Cancelled" },
+const ORDER_TAB_IDS = [
+  "all",
+  "awaiting_payment",
+  "pending_verification",
+  "accepted",
+  "preparing",
+  "ready",
+  "completed",
+  "cancelled",
 ];
 
 function matchTab(order, tabId) {
@@ -38,14 +39,7 @@ function matchTab(order, tabId) {
   return order.status === tabId;
 }
 
-const CANCEL_REASONS = [
-  "Customer requested cancellation",
-  "Payment not received",
-  "Ordered by mistake",
-  "Item out of stock",
-];
-
-function getNextActions(order, role) {
+function getNextActions(order, role, t) {
   if (order.status === "cancelled" || order.status === "completed") {
     return [];
   }
@@ -53,23 +47,26 @@ function getNextActions(order, role) {
   const actions = [];
 
   if (order.payment_status === "APPROVED") {
-    const simPrefix = order.is_test ? "Simulate " : "";
-    if (order.status === "accepted") actions.push({ status: "preparing", label: `${simPrefix}Preparing` });
-    if (order.status === "preparing") actions.push({ status: "ready", label: `${simPrefix}Ready for Pickup` });
+    const simPrefix = order.is_test ? t.orders.simulatePrefix : "";
+    if (order.status === "accepted") actions.push({ status: "preparing", label: `${simPrefix}${t.orders.startPreparing}` });
+    if (order.status === "preparing") actions.push({ status: "ready", label: `${simPrefix}${t.orders.readyForPickup}` });
     if (order.status === "ready") {
-      actions.push({ status: "completed", label: `${simPrefix}Complete Pickup` });
+      actions.push({ status: "completed", label: `${simPrefix}${t.orders.completePickup}` });
     }
   }
 
-  // Allow Owner & Manager to cancel ANY unpaid or active order (AWAITING_PAYMENT, PENDING_REVIEW, RECHECK_REQUIRED, REJECTED, accepted, preparing, ready)
   if (canCancel) {
-    actions.push({ status: "cancelled", label: "Cancel Order", danger: true });
+    actions.push({ status: "cancelled", label: t.common.cancelOrder, danger: true });
   }
   return actions;
 }
 
 export function AdminOrdersClient({ role }) {
   const { showToast } = useToast();
+  const { t } = useAdminLocale();
+  const oTxt = t.orders;
+  const cm = t.common;
+  const st = t.statuses;
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState(role === "kitchen" ? "accepted" : "all");
@@ -147,9 +144,9 @@ export function AdminOrdersClient({ role }) {
     };
   }, [loadOrders]);
 
-  const visibleTabs = role === "kitchen"
-    ? ORDER_TABS.filter((t) => !["awaiting_payment", "pending_verification"].includes(t.id))
-    : ORDER_TABS;
+  const visibleTabIds = role === "kitchen"
+    ? ORDER_TAB_IDS.filter((id) => !["awaiting_payment", "pending_verification"].includes(id))
+    : ORDER_TAB_IDS;
 
   const scopedOrders = useMemo(() => {
     if (scope === "real") return orders.filter((o) => !o.is_test);
@@ -239,9 +236,9 @@ export function AdminOrdersClient({ role }) {
       <div className="flex flex-wrap items-center justify-between gap-4 print:hidden">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            {role === "kitchen" ? "Paid Orders Only · Kitchen Display" : "Realtime Order Management"}
+            {role === "kitchen" ? oTxt.kitchenEyebrow : oTxt.eyebrow}
           </p>
-          <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">Orders</h1>
+          <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">{oTxt.title}</h1>
         </div>
 
         <div className="flex items-center gap-2">
@@ -255,14 +252,14 @@ export function AdminOrdersClient({ role }) {
             }`}
           >
             {soundEnabled ? <Bell className="h-4 w-4" /> : <BellOff className="h-4 w-4" />}
-            <span>{soundEnabled ? "Sound On" : "Sound Off"}</span>
+            <span>{soundEnabled ? oTxt.soundOn : oTxt.soundOff}</span>
           </button>
           <button
             type="button"
             onClick={() => loadOrders()}
             className="inline-flex items-center gap-1.5 rounded-2xl border border-[#171717]/12 bg-white px-3.5 py-2.5 text-xs font-bold dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
           >
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> Refresh
+            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} /> {cm.refresh}
           </button>
         </div>
       </div>
@@ -272,12 +269,12 @@ export function AdminOrdersClient({ role }) {
         {role !== "kitchen" && (
           <div className="flex flex-wrap items-center gap-2 border-b border-[#171717]/8 pb-3 dark:border-[#F8F3EA]/8">
             <span className="mr-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#756b60]">
-              Orders:
+              {oTxt.ordersLabel}
             </span>
             {[
-              { id: "all", label: "All", count: orders.length },
-              { id: "real", label: "Real", count: orders.filter((o) => !o.is_test).length },
-              { id: "test", label: "Test", count: orders.filter((o) => Boolean(o.is_test)).length },
+              { id: "all", label: cm.all, count: orders.length },
+              { id: "real", label: cm.real, count: orders.filter((o) => !o.is_test).length },
+              { id: "test", label: cm.test, count: orders.filter((o) => Boolean(o.is_test)).length },
             ].map((s) => (
               <button
                 key={s.id}
@@ -299,20 +296,21 @@ export function AdminOrdersClient({ role }) {
         )}
 
         <div className="flex flex-wrap gap-2">
-          {visibleTabs.map((t) => {
-            const count = scopedOrders.filter((o) => matchTab(o, t.id)).length;
+          {visibleTabIds.map((tabId) => {
+            const count = scopedOrders.filter((o) => matchTab(o, tabId)).length;
+            const label = tabId === "all" ? cm.all : st[tabId] || tabId;
             return (
               <button
-                key={t.id}
+                key={tabId}
                 type="button"
-                onClick={() => setTab(t.id)}
+                onClick={() => setTab(tabId)}
                 className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-                  tab === t.id
+                  tab === tabId
                     ? "bg-[#171717] text-[#F8F3EA] dark:bg-[#E97824] dark:text-white"
                     : "border border-[#171717]/12 text-[#4e473f] dark:border-[#F8F3EA]/12 dark:text-[#d4cbc0]"
                 }`}
               >
-                {t.label} ({count})
+                {label} ({count})
               </button>
             );
           })}
@@ -324,7 +322,7 @@ export function AdminOrdersClient({ role }) {
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by order number, customer name, or phone..."
+            placeholder={oTxt.searchPlaceholder}
             className="w-full rounded-2xl border border-[#171717]/12 bg-[#F8F3EA]/60 py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#171717]"
           />
         </div>
@@ -341,15 +339,15 @@ export function AdminOrdersClient({ role }) {
         ) : filtered.length === 0 ? (
           <div className="rounded-3xl border border-dashed border-[#171717]/20 bg-white/60 p-12 text-center dark:border-[#F8F3EA]/20 dark:bg-[#201f1e]/60">
             <ClipboardList className="mx-auto h-10 w-10 text-[#C6A267]" />
-            <p className="mt-3 font-serif text-xl font-semibold">No orders in this status</p>
+            <p className="mt-3 font-serif text-xl font-semibold">{oTxt.emptyTitle}</p>
             <p className="mt-1 text-xs text-[#756b60]">
-              Only approved paid orders are allowed into kitchen preparation.
+              {oTxt.emptySubtitle}
             </p>
           </div>
         ) : (
           <div className="grid gap-4 lg:grid-cols-2">
             {filtered.map((order) => {
-              const nextActions = getNextActions(order, role);
+              const nextActions = getNextActions(order, role, t);
               return (
                 <div
                   key={order.id}
@@ -361,20 +359,20 @@ export function AdminOrdersClient({ role }) {
                         <p className="font-mono text-base font-bold">{order.order_number}</p>
                         {order.is_test && (
                           <span className="rounded-full border border-amber-500/45 bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
-                            🧪 TEST
+                            🧪 {cm.testOrder}
                           </span>
                         )}
                       </div>
                       <p className="text-xs text-[#756b60] dark:text-[#a89f93]">
                         {formatChicagoDateTime(order.created_at)} ·{" "}
-                        <span className="font-semibold">Pickup</span>
+                        <span className="font-semibold">{cm.pickupOnly}</span>
                       </p>
                     </div>
                     <div className="text-right">
                       <p className="text-base font-bold text-[#E97824]">{formatUSD(order.total_cents)}</p>
                       <span className="inline-flex items-center gap-1 rounded-full bg-[#171717]/8 px-2.5 py-0.5 text-[10px] font-bold uppercase dark:bg-white/10">
                         <ShieldCheck className="h-3 w-3 text-[#C6A267]" />
-                        {order.payment_status}
+                        {st[order.payment_status] || order.payment_status}
                       </span>
                     </div>
                   </div>
@@ -399,7 +397,7 @@ export function AdminOrdersClient({ role }) {
                           <span className="font-medium">{item.product_name_snapshot}</span>
                           {item.special_instructions && (
                             <p className="ml-5 text-[11px] italic text-[#756b60]">
-                              Note: {item.special_instructions}
+                              {oTxt.notePrefix} {item.special_instructions}
                             </p>
                           )}
                         </div>
@@ -412,14 +410,14 @@ export function AdminOrdersClient({ role }) {
 
                   {order.order_notes && (
                     <p className="mt-2 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs">
-                      <strong>Order Note:</strong> {order.order_notes}
+                      <strong>{oTxt.orderNote}</strong> {order.order_notes}
                     </p>
                   )}
 
                   {order.status === "cancelled" &&
                     (Array.isArray(order.payments) ? order.payments[0]?.rejection_reason : order.payments?.rejection_reason) && (
                       <p className="mt-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-800 dark:text-red-300">
-                        <strong>Cancellation Reason:</strong>{" "}
+                        <strong>{oTxt.cancellationReason}</strong>{" "}
                         {Array.isArray(order.payments)
                           ? order.payments[0].rejection_reason
                           : order.payments.rejection_reason}
@@ -431,20 +429,20 @@ export function AdminOrdersClient({ role }) {
                     <div className="flex items-center gap-1.5">
                       <Clock className="h-3.5 w-3.5 text-[#C6A267]" />
                       <select
-                        aria-label="Estimated prep time"
+                        aria-label={oTxt.etaAria}
                         value={order.estimated_prep_minutes || ""}
                         onChange={(e) =>
                           updateOrder(
                             order.id,
                             { estimated_prep_minutes: Number(e.target.value) },
-                            `Prep time set to ${e.target.value} min.`
+                            `${e.target.value} ${oTxt.min}`
                           )
                         }
                         className="rounded-lg border border-[#171717]/12 bg-transparent px-2 py-1 text-[11px] font-semibold dark:border-[#F8F3EA]/12"
                       >
-                        <option value="">ETA...</option>
+                        <option value="">{oTxt.etaPlaceholder}</option>
                         {[15, 20, 30, 45, 60, 90].map((m) => (
-                          <option key={m} value={m}>{m} min</option>
+                          <option key={m} value={m}>{m} {oTxt.min}</option>
                         ))}
                       </select>
 
@@ -454,12 +452,12 @@ export function AdminOrdersClient({ role }) {
                           onClick={() => handlePrint(order)}
                           className="inline-flex items-center gap-1 rounded-lg border border-[#171717]/12 px-2.5 py-1 text-[11px] font-semibold hover:border-[#E97824] dark:border-[#F8F3EA]/12"
                         >
-                          <Printer className="h-3.5 w-3.5" /> Ticket
+                          <Printer className="h-3.5 w-3.5" /> {oTxt.ticket}
                         </button>
                       )}
                       {order.is_test && (
                         <span className="rounded-lg border border-amber-500/40 bg-amber-500/10 px-2 py-1 text-[10px] font-bold uppercase text-amber-700 dark:text-amber-300">
-                          Kitchen Blocked
+                          {cm.kitchenBlocked}
                         </span>
                       )}
                     </div>
@@ -478,7 +476,7 @@ export function AdminOrdersClient({ role }) {
                             updateOrder(
                               order.id,
                               { status: act.status },
-                              `Order moved to ${act.status.replace(/_/g, " ")}.`
+                              `${st[act.status] || act.status}`
                             );
                           }}
                           className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white ${
@@ -526,19 +524,17 @@ export function AdminOrdersClient({ role }) {
                   id="cancel-order-dialog-title"
                   className="font-serif text-2xl font-semibold text-[#171717] dark:text-[#F8F3EA]"
                 >
-                  Cancel Order #{cancelTarget.order_number}
+                  {oTxt.cancelDialogTitle} #{cancelTarget.order_number}
                 </h2>
                 <p className="mt-0.5 text-xs text-[#655c52] dark:text-[#a89f93]">
-                  {formatUSD(cancelTarget.total_cents)} · {cancelTarget.payment_status}
-                  {cancelTarget.is_test ? " · TEST ORDER" : ""}
+                  {formatUSD(cancelTarget.total_cents)} · {st[cancelTarget.payment_status] || cancelTarget.payment_status}
+                  {cancelTarget.is_test ? ` · ${cm.testOrder}` : ""}
                 </p>
               </div>
             </div>
 
             <p className="rounded-2xl border border-red-500/25 bg-red-500/8 p-3 text-xs leading-relaxed text-red-800 dark:text-red-300">
-              This will cancel both the order and its payment record atomically,
-              block any future receipt uploads or approvals, record the reason in
-              audit history, and notify the customer when linked to Telegram.
+              {oTxt.cancelDialogWarn}
             </p>
 
             <div className="space-y-2">
@@ -546,10 +542,10 @@ export function AdminOrdersClient({ role }) {
                 htmlFor="cancel-order-reason"
                 className="block text-xs font-bold text-[#171717] dark:text-[#F8F3EA]"
               >
-                Cancellation Reason *
+                {oTxt.cancelReasonLabel}
               </label>
               <div className="flex flex-wrap gap-1.5">
-                {CANCEL_REASONS.map((preset) => (
+                {oTxt.presetReasons.map((preset) => (
                   <button
                     key={preset}
                     type="button"
@@ -571,7 +567,7 @@ export function AdminOrdersClient({ role }) {
                 required
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Enter reason for cancelling this order..."
+                placeholder={oTxt.cancelReasonPlaceholder}
                 className="w-full rounded-2xl border border-[#171717]/15 bg-[#F8F3EA]/50 p-3 text-sm text-[#171717] focus:border-red-500 focus:outline-none dark:border-[#F8F3EA]/15 dark:bg-[#171717] dark:text-[#F8F3EA]"
               />
             </div>
@@ -586,7 +582,7 @@ export function AdminOrdersClient({ role }) {
                 }}
                 className="rounded-full border border-[#171717]/15 px-4 py-2 text-xs font-semibold text-[#4e473f] hover:bg-[#171717]/5 disabled:opacity-60 dark:border-[#F8F3EA]/15 dark:text-[#d4cbc0]"
               >
-                Keep Order
+                {cm.keepOrder}
               </button>
               <button
                 type="submit"
@@ -598,7 +594,7 @@ export function AdminOrdersClient({ role }) {
                 ) : (
                   <XCircle className="h-3.5 w-3.5" />
                 )}
-                <span>{cancelling ? "Cancelling..." : "Confirm Cancel Order"}</span>
+                <span>{cancelling ? oTxt.cancelling : cm.confirmCancel}</span>
               </button>
             </div>
           </form>

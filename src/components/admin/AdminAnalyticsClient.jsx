@@ -2,26 +2,29 @@
 
 import { BarChart3, TrendingUp, ShoppingBag } from "lucide-react";
 import { formatUSD } from "@/lib/format";
+import { useAdminLocale } from "@/components/admin/AdminShell";
 
 export function AdminAnalyticsClient({ summary, dailySeries, statusCounts, fulfillmentCounts, topDishes }) {
+  const { t } = useAdminLocale();
+  const a = t.analytics;
   const maxDaily = Math.max(100, ...dailySeries.map((d) => d.cents));
 
   return (
     <div className="space-y-6">
       <div>
         <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-          100% Real Database Metrics · America/Chicago
+          {a.eyebrow}
         </p>
-        <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">Analytics</h1>
+        <h1 className="mt-1 font-serif text-3xl font-semibold sm:text-4xl">{a.title}</h1>
       </div>
 
       {/* KPIs */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {[
-          { label: "Total Orders", value: summary.totalOrders, icon: BarChart3 },
-          { label: "Approved Payments", value: summary.approvedCount, icon: TrendingUp },
-          { label: "Approved Revenue", value: formatUSD(summary.totalApprovedRevenueCents) || "$0.00", icon: TrendingUp },
-          { label: "Avg. Approved Order", value: formatUSD(summary.avgOrderValueCents) || "$0.00", icon: ShoppingBag },
+          { label: a.totalOrders, value: summary.totalOrders, icon: BarChart3 },
+          { label: a.approvedPayments, value: summary.approvedCount, icon: TrendingUp },
+          { label: a.approvedRevenue, value: formatUSD(summary.totalApprovedRevenueCents) || "$0.00", icon: TrendingUp },
+          { label: a.avgOrder, value: formatUSD(summary.avgOrderValueCents) || "$0.00", icon: ShoppingBag },
         ].map((k) => {
           const Icon = k.icon;
           return (
@@ -36,10 +39,10 @@ export function AdminAnalyticsClient({ summary, dailySeries, statusCounts, fulfi
 
       {/* 14-Day Revenue Chart */}
       <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-        <h2 className="font-serif text-2xl font-semibold">Last 14 Days — Approved Revenue</h2>
+        <h2 className="font-serif text-2xl font-semibold">{a.last14Days}</h2>
         {dailySeries.every((d) => d.cents === 0) ? (
           <div className="mt-6 flex h-52 items-center justify-center rounded-2xl border border-dashed border-[#171717]/15 text-xs text-[#756b60] dark:border-[#F8F3EA]/15">
-            No approved payments in the last 14 days yet. Real revenue bars will appear here automatically.
+            {a.noRevenue14}
           </div>
         ) : (
           <div className="mt-6 flex h-52 items-end gap-1.5 overflow-x-auto pb-2">
@@ -60,23 +63,23 @@ export function AdminAnalyticsClient({ summary, dailySeries, statusCounts, fulfi
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Fulfillment & Status */}
         <section className="space-y-4 rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-          <h2 className="font-serif text-2xl font-semibold">Fulfillment</h2>
+          <h2 className="font-serif text-2xl font-semibold">{a.fulfillment}</h2>
           <div className="flex items-center justify-between rounded-2xl bg-[#F8F3EA]/70 px-4 py-3 text-sm font-semibold dark:bg-[#171717]">
             <span className="inline-flex items-center gap-2">
-              <ShoppingBag className="h-4 w-4 text-[#E97824]" /> Pickup Only
+              <ShoppingBag className="h-4 w-4 text-[#E97824]" /> {t.common.pickupOnly}
             </span>
-            <span className="tabular-nums">{fulfillmentCounts.pickup} orders</span>
+            <span className="tabular-nums">{fulfillmentCounts.pickup} {a.ordersUnit}</span>
           </div>
 
           <div className="border-t border-[#171717]/10 pt-4 dark:border-[#F8F3EA]/10">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#C6A267]">Orders by Status</h3>
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#C6A267]">{a.ordersByStatus}</h3>
             {Object.keys(statusCounts).length === 0 ? (
-              <p className="mt-2 text-xs text-[#756b60]">No orders recorded yet.</p>
+              <p className="mt-2 text-xs text-[#756b60]">{a.noOrders}</p>
             ) : (
               <div className="mt-2 grid grid-cols-2 gap-2 text-xs">
                 {Object.entries(statusCounts).map(([status, cnt]) => (
                   <div key={status} className="flex justify-between rounded-xl bg-[#F8F3EA]/70 px-3 py-2 dark:bg-[#171717]">
-                    <span className="capitalize">{status.replace(/_/g, " ")}</span>
+                    <span>{t.statuses[status] || status.replace(/_/g, " ")}</span>
                     <span className="font-bold">{cnt}</span>
                   </div>
                 ))}
@@ -87,16 +90,16 @@ export function AdminAnalyticsClient({ summary, dailySeries, statusCounts, fulfi
 
         {/* Top Dishes */}
         <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-          <h2 className="font-serif text-2xl font-semibold">Most Ordered Dishes</h2>
+          <h2 className="font-serif text-2xl font-semibold">{a.mostOrdered}</h2>
           {topDishes.length === 0 ? (
-            <p className="mt-4 text-xs text-[#756b60]">No order items recorded yet.</p>
+            <p className="mt-4 text-xs text-[#756b60]">{a.noItems}</p>
           ) : (
             <ul className="mt-4 space-y-2 text-xs">
               {topDishes.map((d) => (
                 <li key={d.name} className="flex items-center justify-between rounded-xl bg-[#F8F3EA]/70 px-3 py-2.5 dark:bg-[#171717]">
                   <span className="font-medium">{d.name}</span>
                   <div className="flex items-center gap-3">
-                    <span className="text-[#756b60]">{d.qty} sold</span>
+                    <span className="text-[#756b60]">{d.qty} {a.sold}</span>
                     <span className="font-bold text-[#E97824]">{formatUSD(d.revenueCents)}</span>
                   </div>
                 </li>

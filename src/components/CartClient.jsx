@@ -57,7 +57,7 @@ export function CartClient() {
   const clearCart = useCartStore((state) => state.clearCart);
   const { haptic } = useTelegram();
   const { showToast } = useToast();
-  const { locale, messages } = useLanguage();
+  const { locale, messages, tProduct } = useLanguage();
   const { availability } = useOrderingAvailability();
 
   const [editingKey, setEditingKey] = useState(null);
@@ -93,7 +93,7 @@ export function CartClient() {
     setEditingKey(null);
     setDraftNote("");
     haptic("success");
-    showToast("Special instructions updated");
+    showToast(messages.cart.noteUpdated);
   };
 
   if (items.length === 0) {
@@ -129,7 +129,7 @@ export function CartClient() {
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            {totalCount} {totalCount === 1 ? "item" : "items"} selected
+            {totalCount} {totalCount === 1 ? messages.common.item : messages.common.items} {messages.cart.itemsSelected}
           </p>
           <h1 className="mt-1 font-serif text-4xl font-semibold tracking-tight text-[#171717] dark:text-[#F8F3EA]">
             {messages.cart.title}
@@ -140,7 +140,7 @@ export function CartClient() {
           onClick={() => {
             haptic("warning");
             clearCart();
-            showToast("Bag cleared", "info");
+            showToast(messages.cart.bagCleared, "info");
           }}
           className="inline-flex items-center gap-1.5 rounded-full border border-[#171717]/12 px-3.5 py-2 text-xs font-semibold text-[#655c52] transition-colors hover:border-[#E97824]/50 hover:text-[#E97824] dark:border-[#F8F3EA]/12 dark:text-[#a89f93]"
         >
@@ -181,7 +181,7 @@ export function CartClient() {
                   >
                     <ProductImage
                       src={item.image}
-                      alt={item.name}
+                      alt={tProduct(item).name}
                       categoryId={item.categoryId}
                       imageSource={item.imageSource}
                       sizes="104px"
@@ -194,7 +194,7 @@ export function CartClient() {
                         href={`/product/${item.slug}`}
                         className="line-clamp-2 font-serif text-lg font-semibold leading-snug text-[#171717] transition-colors hover:text-[#E97824] dark:text-[#F8F3EA] sm:text-xl"
                       >
-                        {item.name}
+                        {tProduct(item).name}
                       </Link>
                       <button
                         type="button"
@@ -202,7 +202,7 @@ export function CartClient() {
                           haptic("light");
                           removeItem(item.lineKey);
                         }}
-                        aria-label={`Remove ${item.name}`}
+                        aria-label={`${messages.cart.remove} ${tProduct(item).name}`}
                         className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8d8277] transition-colors hover:bg-[#E97824]/12 hover:text-[#E97824]"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -210,7 +210,7 @@ export function CartClient() {
                     </div>
 
                     <p className="mt-0.5 text-xs text-[#756b60] dark:text-[#9e9589]">
-                      {unitLabel} each
+                      {unitLabel} {messages.cart.each}
                     </p>
 
                     {/* Editable Special Instructions */}
@@ -221,8 +221,8 @@ export function CartClient() {
                           maxLength={240}
                           value={draftNote}
                           onChange={(e) => setDraftNote(e.target.value)}
-                          placeholder="Add special instructions..."
-                          aria-label={`Edit special instructions for ${item.name}`}
+                          placeholder={messages.cart.instructionsPlaceholder}
+                          aria-label={`${messages.cart.instructions}: ${tProduct(item).name}`}
                           className="w-full rounded-xl border border-[#E97824]/60 bg-[#F8F3EA]/70 p-2 text-xs text-[#171717] focus:outline-none dark:bg-[#171717] dark:text-[#F8F3EA]"
                         />
                         <div className="flex items-center justify-between gap-2">
@@ -238,14 +238,14 @@ export function CartClient() {
                               }}
                               className="inline-flex items-center gap-1 rounded-full border border-[#171717]/15 px-2.5 py-1 text-[11px] font-semibold text-[#655c52] dark:border-[#F8F3EA]/15 dark:text-[#a89f93]"
                             >
-                              <X className="h-3 w-3" /> Cancel
+                              <X className="h-3 w-3" /> {messages.common.cancel}
                             </button>
                             <button
                               type="button"
                               onClick={() => saveEditing(item.lineKey)}
                               className="inline-flex items-center gap-1 rounded-full bg-[#E97824] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#d46515]"
                             >
-                              <Check className="h-3 w-3" /> Save
+                              <Check className="h-3 w-3" /> {messages.common.save}
                             </button>
                           </div>
                         </div>
@@ -254,7 +254,7 @@ export function CartClient() {
                       <div className="mt-1.5 flex flex-wrap items-center gap-2">
                         {item.specialInstructions ? (
                           <p className="line-clamp-2 rounded-xl bg-[#F8F3EA] px-2.5 py-1 text-[11px] text-[#4e473f] dark:bg-[#171717] dark:text-[#c7beb3]">
-                            Note: {item.specialInstructions}
+                            {messages.common.notePrefix} {item.specialInstructions}
                           </p>
                         ) : null}
                         <button
@@ -264,7 +264,7 @@ export function CartClient() {
                         >
                           <Pencil className="h-3 w-3" />
                           <span>
-                            {item.specialInstructions ? "Edit note" : "Add note"}
+                            {item.specialInstructions ? messages.cart.editNote : messages.cart.addNote}
                           </span>
                         </button>
                       </div>
