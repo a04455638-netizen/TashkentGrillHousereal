@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { motion, AnimatePresence } from "motion/react";
 import {
@@ -18,9 +18,10 @@ import {
   ShieldCheck,
   Upload,
   XCircle,
-  Send,
   AlertCircle,
   MapPin,
+  FlaskConical,
+  Loader2,
 } from "lucide-react";
 import { useOrdersStore } from "@/stores/ordersStore";
 import { createBrowserSupabaseClient } from "@/lib/supabase/browser";
@@ -31,8 +32,6 @@ import { formatUSD } from "@/lib/format";
 import {
   PAYMENT_STATUSES,
   PAYMENT_STATUS_META,
-  REJECTION_REASONS,
-  computeFileSha256Browser,
   formatBytes,
   validateReceiptFileClient,
 } from "@/lib/payments";
@@ -55,31 +54,83 @@ const STATUS_BADGE_STYLES = {
 
 export function PaymentClient({ orderId }) {
   const hydrated = useHasHydrated();
-  const order = useOrdersStore((state) =>
+  const cachedOrder = useOrdersStore((state) =>
     state.orders.find((entry) => entry.id === orderId) || null
   );
-  const paymentSettings = useOrdersStore((state) => state.paymentSettings);
-  const receiptPreviews = useOrdersStore((state) => state.receiptPreviews);
-  const submitDemoReceipt = useOrdersStore((state) => state.submitDemoReceipt);
-  const reviewDemoPayment = useOrdersStore((state) => state.reviewDemoPayment);
-  const { haptic, initData } = useTelegram();
+  const { initData, haptic } = useTelegram();
   const { showToast } = useToast();
-  const [liveStatus, setLiveStatus] = useState(null);
 
   const cameraInputRef = useRef(null);
   const galleryInputRef = useRef(null);
 
+  const [dbOrder, setDbOrder] = useState(null);
+  const [payInstructions, setPayInstructions] = useState(null);
+  const [canSimulate, setCanSimulate] = useState(false);
+  const [loadingDb, setLoadingDb] = useState(true);
+  const [dbError, setDbError] = useState(null);
+
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState(null);
   const [fileError, setFileError] = useState(null);
-  const [evidenceNote, setEvidenceNote] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isSimulatingReceipt, setIsSimulatingReceipt] = useState(false);
   const [copied, setCopied] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
 
-  // Demo Admin Bot review preview state
-  const [fundsConfirmed, setFundsConfirmed] = useState(false);
-  const [rejectReason, setRejectReason] = useState(REJECTION_REASONS[0].label);
+  const accessToken = cachedOrder?.orderAccessToken || "";
+
+  const fetchOrderFromDb = useCallback(async (silent = false) => {
+    if (!silent) setLoadingDb(true);
+    setDbError(null);
+    try {
+      const res = await fetch("/api/orders/status", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderNumber: orderId,
+          orderAccessToken: accessToken,
+          telegramInitData: initData || "",
+        }),
+      });
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.ok) {
+        if (!silent) {
+          setDbError(
+            res.status === 404
+              ? `Order ${orderId} was not found in the database.`
+              : json?.error || "Could not load this order from the database."
+          );
+        }
+        return;
+      }
+      setDbOrder(json.order);
+      setPayInstructions(json.paymentInstructions || null);
+      setCanSimulate(Boolean(json.canSimulate));
+    } catch {
+      if (!silent) setDbError("Network error connecting to the database.");
+    } finally {
+      if (!silent) setLoadingDb(false);
+    }
+  }, [orderId, accessToken, initData]);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    fetchOrderFromDb(false);
+    const timer = window.setInterval(() => fetchOrderFromDb(true), 12000);
+    const supabase = createBrowserSupabaseClient();
+    const channel = supabase
+      ? supabase
+          .channel(`payment-live-${orderId}`)
+          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "payments" }, () => fetchOrderFromDb(true))
+          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders" }, () => fetchOrderFromDb(true))
+          .subscribe()
+      : null;
+
+    return () => {
+      window.clearInterval(timer);
+      if (supabase && channel) supabase.removeChannel(channel);
+    };
+  }, [hydrated, orderId, fetchOrderFromDb]);
 
   useEffect(() => {
     return () => {
@@ -89,52 +140,7 @@ export function PaymentClient({ orderId }) {
     };
   }, [previewUrl]);
 
-  // Realtime payment/order status sync + 15s fallback polling (when live order token exists)
-  useEffect(() => {
-    const accessToken = order?.orderAccessToken || "";
-    if (!order?.id || (!accessToken && !initData)) return;
-
-    let cancelled = false;
-    const poll = async () => {
-      try {
-        const res = await fetch("/api/orders/status", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            orderNumber: order.id,
-            orderAccessToken: accessToken,
-            telegramInitData: initData || "",
-          }),
-        });
-        if (!res.ok) return;
-        const json = await res.json();
-        if (!cancelled && json?.ok && json.order) {
-          setLiveStatus(json.order);
-        }
-      } catch {
-        // Silent retry next cycle
-      }
-    };
-
-    poll();
-    const timer = window.setInterval(poll, 15000);
-    const supabase = createBrowserSupabaseClient();
-    const channel = supabase
-      ? supabase
-          .channel(`payment-status-${order.id}`)
-          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "payments" }, () => poll())
-          .on("postgres_changes", { event: "UPDATE", schema: "public", table: "orders" }, () => poll())
-          .subscribe()
-      : null;
-
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-      if (supabase && channel) supabase.removeChannel(channel);
-    };
-  }, [order?.id, order?.orderAccessToken, initData]);
-
-  if (!hydrated) {
+  if (!hydrated || (loadingDb && !dbOrder)) {
     return (
       <div className="mx-auto max-w-4xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="h-10 w-60 animate-pulse rounded-xl bg-[#171717]/10 dark:bg-[#F8F3EA]/10" />
@@ -143,18 +149,17 @@ export function PaymentClient({ orderId }) {
     );
   }
 
-  if (!order) {
+  if (!dbOrder) {
     return (
       <div className="mx-auto max-w-xl px-4 py-20 text-center">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-          Payment Not Found
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E97824]">
+          Order Not Found
         </p>
         <h1 className="mt-2 font-serif text-3xl font-semibold text-[#171717] dark:text-[#F8F3EA]">
-          Order {orderId} was not found locally
+          {orderId} is not in Supabase
         </h1>
         <p className="mt-2 text-sm text-[#655c52] dark:text-[#a89f93]">
-          In demo mode, orders and payment sessions are stored in your browser.
-          Create a demo order from checkout to test manual payment verification.
+          {dbError || "Please place a new pickup order from checkout so it is recorded in our database."}
         </p>
         <div className="mt-6 flex justify-center gap-3">
           <Link
@@ -174,28 +179,30 @@ export function PaymentClient({ orderId }) {
     );
   }
 
-  const paymentStatus =
-    liveStatus?.payment_status || order.paymentStatus || PAYMENT_STATUSES.AWAITING_PAYMENT;
-  const meta =
-    PAYMENT_STATUS_META[paymentStatus] || PAYMENT_STATUS_META.AWAITING_PAYMENT;
-  const totalFormatted = formatUSD(order.subtotalCents) || "$0.00";
+  const paymentStatus = dbOrder.payment_status || PAYMENT_STATUSES.AWAITING_PAYMENT;
+  const isTestOrder = Boolean(dbOrder.is_test);
+  const meta = PAYMENT_STATUS_META[paymentStatus] || PAYMENT_STATUS_META.AWAITING_PAYMENT;
+  const totalFormatted = formatUSD(dbOrder.total_cents) || "$0.00";
   const canUploadReceipt =
     paymentStatus === PAYMENT_STATUSES.AWAITING_PAYMENT ||
     paymentStatus === PAYMENT_STATUSES.REJECTED ||
     paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED;
 
-  const latestPreview =
-    (order.latestSubmissionId && receiptPreviews[order.latestSubmissionId]) ||
-    null;
+  const methodLabel = payInstructions?.method_label || "Manual Bank Transfer";
+  const recipientName = payInstructions?.recipient_name || "Pending setup";
+  const destinationDetails = payInstructions?.destination_details || "Not required in Test Mode";
+  const instructionsText =
+    payInstructions?.instructions ||
+    "Include your unique Order ID in the transfer memo, then upload a clear receipt photo.";
 
   const handleCopyDetails = async () => {
     const text = [
       `Restaurant: ${RESTAURANT_INFO.name}`,
-      `Order ID: ${order.id}`,
+      `Order ID: #${dbOrder.order_number}`,
       `Exact Amount: ${totalFormatted} USD`,
-      `Payment Method: ${paymentSettings.methodLabel}`,
-      `Recipient: ${paymentSettings.recipientName}`,
-      `Destination: ${paymentSettings.destinationDetails}`,
+      `Method: ${methodLabel}`,
+      `Recipient: ${recipientName}`,
+      `Destination: ${destinationDetails}`,
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
@@ -230,102 +237,79 @@ export function PaymentClient({ orderId }) {
     haptic("selection");
   };
 
-  const handleSubmitPayment = async () => {
+  const handleSubmitReceipt = async () => {
     if (!selectedFile || isSubmitting || !canUploadReceipt) return;
     setIsSubmitting(true);
     setFileError(null);
 
     try {
-      // 1. Validate actual file signature & hash on the server endpoint
       const formData = new FormData();
-      formData.append("orderId", order.id);
-      formData.append("paymentId", order.paymentId || "");
-      formData.append("customerName", order.contact?.fullName || "Guest");
-      formData.append("amountCents", String(order.subtotalCents || 0));
+      formData.append("orderId", dbOrder.order_number);
+      formData.append("paymentId", dbOrder.payment_id || "");
+      formData.append("orderAccessToken", accessToken);
+      formData.append("telegramInitData", initData || "");
       formData.append("receipt", selectedFile);
 
-      const response = await fetch("/api/payments/receipt", {
+      const res = await fetch("/api/payments/receipt", {
         method: "POST",
         body: formData,
       });
-      const result = await response.json();
+      const result = await res.json().catch(() => ({ ok: false, error: "Invalid server response." }));
 
-      if (!response.ok || !result.ok) {
-        setFileError(result.error || "Receipt validation failed on server.");
+      if (!res.ok || !result.ok) {
+        setFileError(result.error || "Receipt upload failed.");
         haptic("error");
-        setIsSubmitting(false);
+        showToast(result.error || "Receipt upload failed.", "error");
         return;
       }
 
-      // 2. Fallback browser hash if server didn't return one
-      const hash =
-        result.sha256Hash || (await computeFileSha256Browser(selectedFile));
-
-      // 3. Create session preview copy so Admin Bot Preview can display it
-      let sessionPreview = previewUrl;
-      try {
-        sessionPreview = URL.createObjectURL(selectedFile);
-      } catch {
-        // Fallback to existing preview
-      }
-
-      const submission = submitDemoReceipt(
-        order.id,
-        {
-          fileName: selectedFile.name,
-          mimeType: result.verifiedMimeType || selectedFile.type,
-          fileSizeBytes: result.fileSizeBytes || selectedFile.size,
-          sha256Hash: hash,
-          note: evidenceNote.trim(),
-        },
-        sessionPreview
-      );
-
       setSelectedFile(null);
       setPreviewUrl(null);
-      setEvidenceNote("");
       haptic("success");
-
-      if (submission.duplicateDetected) {
-        showToast(
-          "Submitted for review (duplicate receipt hash flagged for admin).",
-          "info"
-        );
-      } else {
-        showToast("Receipt submitted for manual verification (demo mode).");
-      }
+      showToast(
+        result.adminBotStatus === "sent"
+          ? "Receipt sent to Payment Admin Bot for verification!"
+          : "Receipt saved for review."
+      );
+      await fetchOrderFromDb(true);
     } catch {
-      setFileError("Network error validating receipt. Please try again.");
+      setFileError("Network error uploading receipt. Please try again.");
       haptic("error");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleSimulatedAdminAction = (action) => {
-    const res = reviewDemoPayment(order.id, {
-      action,
-      submissionId: order.latestSubmissionId,
-      reason: action === "reject" ? rejectReason : "",
-      reviewer: "Payment Admin Bot (Demo)",
-      actorType: "admin_telegram",
-      confirmedFundsReceived: action === "approve" ? fundsConfirmed : false,
-    });
-
-    if (!res.ok) {
-      haptic("error");
-      showToast(res.error, "error");
-      return;
-    }
-
-    haptic("success");
-    if (action === "approve") {
-      setFundsConfirmed(false);
-      showToast("Payment approved! Order accepted & sent to kitchen once (demo).");
-    } else if (action === "reject") {
-      showToast("Payment rejected — customer can upload a new receipt.", "info");
-    } else if (action === "recheck") {
-      showToast("Recheck requested — customer notified without deleting order.", "info");
+  const handleSimulateTestReceipt = async () => {
+    setIsSimulatingReceipt(true);
+    setFileError(null);
+    try {
+      const res = await fetch("/api/payments/simulate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          existingOrderNumber: dbOrder.order_number,
+          orderAccessToken: accessToken,
+          telegramInitData: initData || "",
+        }),
+      });
+      const json = await res.json().catch(() => ({ ok: false, error: "Invalid server response." }));
+      if (!res.ok || !json.ok) {
+        setFileError(json.error || "Could not submit test receipt.");
+        haptic("error");
+        return;
+      }
+      haptic("success");
+      showToast(
+        json.adminBotDispatched
+          ? "Watermarked test receipt sent to Admin Telegram Bot!"
+          : "Test receipt saved for review."
+      );
+      await fetchOrderFromDb(true);
+    } catch {
+      setFileError("Network error submitting test receipt.");
+    } finally {
+      setIsSimulatingReceipt(false);
     }
   };
 
@@ -339,21 +323,21 @@ export function PaymentClient({ orderId }) {
         <span>Back to Orders</span>
       </Link>
 
-      {/* Test Mode or Demo Mode Safety Notice */}
-      {order.isTest ? (
+      {/* TEST MODE vs Live Verification Banner */}
+      {isTestOrder ? (
         <div
           role="alert"
           className="mt-4 flex items-start gap-3 rounded-3xl border-2 border-amber-500/70 bg-amber-500/15 p-4 text-[#171717] dark:text-[#F8F3EA]"
         >
-          <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+          <FlaskConical className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
           <div>
             <p className="text-sm font-bold uppercase tracking-wide">
               🧪 TEST ORDER — Simulated Payment Mode
             </p>
             <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
-              This is an isolated test order. No real money is involved, it is
-              excluded from real revenue/analytics, and it will never be sent to
-              the real kitchen. Status updates arrive live from the Admin Bot.
+              Saved in Supabase with <code>is_test = true</code>. No real money is
+              involved, it is excluded from real revenue/analytics, and it will
+              never reach the real kitchen.
             </p>
           </div>
         </div>
@@ -369,24 +353,24 @@ export function PaymentClient({ orderId }) {
             </p>
             <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
               We never ask for card numbers, CVV, PIN, passwords, or OTPs. Upload
-              a clear receipt image after completing your transfer.
+              a clear receipt photo after completing your transfer.
             </p>
           </div>
         </div>
       )}
 
-      {/* Header & Order Status */}
+      {/* Header */}
       <div className="mt-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.2em] text-[#C6A267]">
-            Manual Bank Transfer
+            {isTestOrder ? "Test Pickup Order" : "Pickup Order Payment"}
           </p>
           <h1 className="mt-1 font-serif text-3xl font-semibold tracking-tight text-[#171717] dark:text-[#F8F3EA] sm:text-4xl">
-            Payment for {order.id}
+            #{dbOrder.order_number}
           </h1>
           <p className="mt-1 text-xs text-[#655c52] dark:text-[#a89f93]">
-            Payment ID: <span className="font-mono">{order.paymentId}</span> ·
-            Currency: USD
+            Total: <strong className="text-[#E97824]">{totalFormatted} USD</strong> ·
+            Fulfillment: Pickup Only
           </p>
         </div>
 
@@ -418,23 +402,14 @@ export function PaymentClient({ orderId }) {
         }`}
       >
         <p className="text-sm font-semibold leading-relaxed">
-          {meta.customerMessage}
+          {isTestOrder && paymentStatus === PAYMENT_STATUSES.APPROVED
+            ? "Simulated test payment approved! Order marked accepted (blocked from real kitchen)."
+            : meta.customerMessage}
         </p>
-        {paymentStatus === PAYMENT_STATUSES.REJECTED && order.rejectionReason && (
+        {paymentStatus === PAYMENT_STATUSES.REJECTED && dbOrder.rejection_reason && (
           <p className="mt-2 text-xs font-medium opacity-90">
-            Reason: {order.rejectionReason}
+            Reason: {dbOrder.rejection_reason}
           </p>
-        )}
-        {paymentStatus === PAYMENT_STATUSES.APPROVED && (
-          <div className="mt-4 flex flex-wrap gap-3">
-            <Link
-              href="/orders"
-              className="inline-flex h-10 items-center gap-2 rounded-full bg-[#171717] px-5 text-xs font-semibold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#F8F3EA] dark:text-[#171717]"
-            >
-              <span>Track Order Status</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
         )}
         {(paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED ||
           paymentStatus === PAYMENT_STATUSES.REJECTED) && (
@@ -451,12 +426,12 @@ export function PaymentClient({ orderId }) {
         )}
       </motion.div>
 
-      {/* Payment & Order Status Timeline */}
+      {/* Live 4-Step Payment Timeline */}
       <ol className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4" aria-label="Payment status timeline">
         {[
-          { label: "Order Created", done: true },
+          { label: "Order Saved", done: true },
           {
-            label: "Receipt Submitted",
+            label: "Receipt Uploaded",
             done:
               paymentStatus === PAYMENT_STATUSES.PENDING_REVIEW ||
               paymentStatus === PAYMENT_STATUSES.APPROVED ||
@@ -464,12 +439,15 @@ export function PaymentClient({ orderId }) {
               paymentStatus === PAYMENT_STATUSES.REJECTED,
           },
           {
-            label: "Payment Verified",
+            label: isTestOrder ? "Test Approved" : "Payment Verified",
             done: paymentStatus === PAYMENT_STATUSES.APPROVED,
           },
           {
-            label: "Sent to Kitchen",
-            done: Boolean(liveStatus?.kitchen_sent || order.kitchenSent),
+            label: isTestOrder ? "Kitchen Blocked" : "Preparing / Ready",
+            done:
+              isTestOrder
+                ? paymentStatus === PAYMENT_STATUSES.APPROVED
+                : Boolean(dbOrder.kitchen_sent),
           },
         ].map((step, idx) => (
           <li
@@ -504,13 +482,12 @@ export function PaymentClient({ orderId }) {
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#E97824]" />
               <div>
                 <p className="font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                  {RESTAURANT_INFO.name} Support
+                  {RESTAURANT_INFO.name} Pickup Support
                 </p>
                 <p className="mt-0.5">{RESTAURANT_INFO.address.formatted}</p>
                 <p className="mt-1 text-[#756b60] dark:text-[#9e9589]">
-                  Official phone number and Customer Bot handle will be attached
-                  once verified in Phase 5. Reference Order ID{" "}
-                  <strong className="font-mono">{order.id}</strong>.
+                  Reference Order ID <strong className="font-mono">#{dbOrder.order_number}</strong>{" "}
+                  inside our Telegram bot <strong>@TashkentGrillHouseUSA_Bot</strong>.
                 </p>
               </div>
             </div>
@@ -519,69 +496,70 @@ export function PaymentClient({ orderId }) {
       </AnimatePresence>
 
       <div className="mt-8 grid gap-6 lg:grid-cols-12">
-        {/* Left Column: Payment Destination & Upload */}
+        {/* Left Column: Destination & Mandatory Receipt Upload */}
         <div className="space-y-6 lg:col-span-7">
-          {/* Payment Destination Card */}
-          <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e] sm:p-6">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-                  Transfer Destination
-                </p>
-                <p className="mt-1 text-3xl font-bold tracking-tight text-[#171717] dark:text-[#F8F3EA]">
-                  {totalFormatted}{" "}
-                  <span className="text-sm font-semibold text-[#756b60]">USD</span>
-                </p>
+          {!isTestOrder && (
+            <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e] sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
+                    Transfer Destination
+                  </p>
+                  <p className="mt-1 text-3xl font-bold tracking-tight text-[#171717] dark:text-[#F8F3EA]">
+                    {totalFormatted}{" "}
+                    <span className="text-sm font-semibold text-[#756b60]">USD</span>
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleCopyDetails}
+                  className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#171717]/12 bg-[#F8F3EA] px-4 text-xs font-semibold text-[#171717] transition-colors hover:border-[#E97824] hover:text-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-[#E97824]" />
+                      <span>Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy Details</span>
+                    </>
+                  )}
+                </button>
               </div>
 
-              <button
-                type="button"
-                onClick={handleCopyDetails}
-                className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full border border-[#171717]/12 bg-[#F8F3EA] px-4 text-xs font-semibold text-[#171717] transition-colors hover:border-[#E97824] hover:text-[#E97824] dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
-              >
-                {copied ? (
-                  <>
-                    <Check className="h-3.5 w-3.5 text-[#E97824]" />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-3.5 w-3.5" />
-                    <span>Copy Details</span>
-                  </>
-                )}
-              </button>
-            </div>
+              <dl className="mt-5 space-y-3 border-t border-[#171717]/10 pt-4 text-sm dark:border-[#F8F3EA]/10">
+                <div className="flex justify-between gap-4">
+                  <dt className="text-[#756b60] dark:text-[#9e9589]">Order ID (Memo)</dt>
+                  <dd className="font-mono font-bold text-[#E97824]">#{dbOrder.order_number}</dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-[#756b60] dark:text-[#9e9589]">Method</dt>
+                  <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
+                    {methodLabel}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-[#756b60] dark:text-[#9e9589]">Recipient</dt>
+                  <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
+                    {recipientName}
+                  </dd>
+                </div>
+                <div className="flex justify-between gap-4">
+                  <dt className="text-[#756b60] dark:text-[#9e9589]">Destination</dt>
+                  <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
+                    {destinationDetails}
+                  </dd>
+                </div>
+              </dl>
 
-            <dl className="mt-5 space-y-3 border-t border-[#171717]/10 pt-4 text-sm dark:border-[#F8F3EA]/10">
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#756b60] dark:text-[#9e9589]">Order ID (Memo)</dt>
-                <dd className="font-mono font-bold text-[#E97824]">{order.id}</dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#756b60] dark:text-[#9e9589]">Method</dt>
-                <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
-                  {paymentSettings.methodLabel}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#756b60] dark:text-[#9e9589]">Recipient</dt>
-                <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
-                  {paymentSettings.recipientName}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-4">
-                <dt className="text-[#756b60] dark:text-[#9e9589]">Destination</dt>
-                <dd className="text-right font-medium text-[#171717] dark:text-[#F8F3EA]">
-                  {paymentSettings.destinationDetails}
-                </dd>
-              </div>
-            </dl>
-
-            <p className="mt-4 rounded-2xl bg-[#F8F3EA] p-3.5 text-xs leading-relaxed text-[#4e473f] dark:bg-[#171717] dark:text-[#c7beb3]">
-              {paymentSettings.instructions}
-            </p>
-          </section>
+              <p className="mt-4 rounded-2xl bg-[#F8F3EA] p-3.5 text-xs leading-relaxed text-[#4e473f] dark:bg-[#171717] dark:text-[#c7beb3]">
+                {instructionsText}
+              </p>
+            </section>
+          )}
 
           {/* Mandatory Receipt Upload */}
           {canUploadReceipt && (
@@ -589,13 +567,15 @@ export function PaymentClient({ orderId }) {
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
-                    Required Proof of Transfer
+                    {isTestOrder ? "Test Receipt Proof" : "Required Proof of Transfer"}
                   </p>
                   <h2 className="mt-1 font-serif text-2xl font-semibold text-[#171717] dark:text-[#F8F3EA]">
                     {paymentStatus === PAYMENT_STATUSES.RECHECK_REQUIRED
                       ? "Upload Additional Evidence"
                       : paymentStatus === PAYMENT_STATUSES.REJECTED
                       ? "Upload Corrected Receipt"
+                      : isTestOrder
+                      ? "Upload or Simulate Test Receipt"
                       : "Upload Payment Receipt"}
                   </h2>
                 </div>
@@ -605,12 +585,30 @@ export function PaymentClient({ orderId }) {
               </div>
 
               <p className="text-xs text-[#655c52] dark:text-[#a89f93]">
-                JPG, JPEG, PNG, or WEBP · Max 8MB · Keep receipt text readable.
-                Stored privately in Supabase bucket{" "}
-                <code className="font-mono">payment-receipts</code> in Phase 5.
+                JPG, JPEG, PNG, or WEBP · Max 8MB · Stored privately and sent
+                directly to the restaurant payment verification bot.
               </p>
 
-              {/* Hidden File Inputs (Camera + Gallery) */}
+              {isTestOrder && canSimulate && (
+                <button
+                  type="button"
+                  disabled={isSimulatingReceipt}
+                  onClick={handleSimulateTestReceipt}
+                  className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border-2 border-amber-500 bg-amber-500/15 px-5 text-sm font-bold text-amber-900 transition hover:bg-amber-500 hover:text-white disabled:opacity-60 dark:text-amber-300 dark:hover:text-[#171717]"
+                >
+                  {isSimulatingReceipt ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <FlaskConical className="h-4 w-4" />
+                  )}
+                  <span>
+                    {isSimulatingReceipt
+                      ? "Sending Test Receipt..."
+                      : "Generate & Send Test Receipt"}
+                  </span>
+                </button>
+              )}
+
               <input
                 ref={cameraInputRef}
                 type="file"
@@ -630,7 +628,6 @@ export function PaymentClient({ orderId }) {
               {previewUrl && selectedFile ? (
                 <div className="space-y-3">
                   <div className="relative overflow-hidden rounded-2xl border border-[#C6A267]/40 bg-[#171717]">
-                    {/* Use img tag cleanly for local blob object URL preview */}
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={previewUrl}
@@ -663,9 +660,7 @@ export function PaymentClient({ orderId }) {
                     <span className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">
                       Take Photo
                     </span>
-                    <span className="text-[11px] text-[#756b60]">
-                      Use mobile camera
-                    </span>
+                    <span className="text-[11px] text-[#756b60]">Use mobile camera</span>
                   </button>
 
                   <button
@@ -677,9 +672,7 @@ export function PaymentClient({ orderId }) {
                     <span className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">
                       Choose from Gallery
                     </span>
-                    <span className="text-[11px] text-[#756b60]">
-                      JPG, PNG, or WEBP (≤ 8MB)
-                    </span>
+                    <span className="text-[11px] text-[#756b60]">JPG, PNG, or WEBP (≤ 8MB)</span>
                   </button>
                 </div>
               )}
@@ -693,56 +686,35 @@ export function PaymentClient({ orderId }) {
                 </p>
               )}
 
-              <div>
-                <label
-                  htmlFor="receipt-note"
-                  className="mb-1.5 block text-xs font-semibold text-[#171717] dark:text-[#F8F3EA]"
-                >
-                  Transfer Reference / Note{" "}
-                  <span className="font-normal text-[#756b60]">(optional)</span>
-                </label>
-                <input
-                  id="receipt-note"
-                  type="text"
-                  maxLength={160}
-                  value={evidenceNote}
-                  onChange={(e) => setEvidenceNote(e.target.value)}
-                  placeholder="Optional sender name or bank confirmation reference"
-                  className="h-11 w-full rounded-xl border border-[#171717]/12 bg-[#F8F3EA]/50 px-3.5 text-sm text-[#171717] focus:border-[#E97824] focus:outline-none dark:border-[#F8F3EA]/12 dark:bg-[#171717] dark:text-[#F8F3EA]"
-                />
-              </div>
-
               <button
                 type="button"
                 disabled={!selectedFile || isSubmitting}
-                onClick={handleSubmitPayment}
+                onClick={handleSubmitReceipt}
                 className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#E97824] px-6 text-sm font-semibold text-white shadow-lg shadow-[#E97824]/25 transition-all hover:bg-[#d46515] disabled:cursor-not-allowed disabled:bg-[#171717]/20 disabled:text-[#756b60] disabled:shadow-none dark:disabled:bg-[#F8F3EA]/15 dark:disabled:text-[#8d8479]"
               >
                 <Upload className="h-4 w-4" />
                 <span>
-                  {isSubmitting
-                    ? "Validating Receipt..."
-                    : "Submit Payment for Review"}
+                  {isSubmitting ? "Uploading Receipt..." : "Submit Payment for Review"}
                 </span>
               </button>
             </section>
           )}
         </div>
 
-        {/* Right Column: Order Summary + Private Admin Bot Preview Simulator */}
+        {/* Right Column: Live Order Summary */}
         <aside className="space-y-6 lg:col-span-5">
           <div className="rounded-3xl border border-[#171717]/10 bg-white p-5 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
             <h2 className="font-serif text-xl font-semibold text-[#171717] dark:text-[#F8F3EA]">
               Order Summary
             </h2>
             <ul className="mt-3 divide-y divide-[#171717]/8 text-xs dark:divide-[#F8F3EA]/8">
-              {(order.items || []).map((line) => (
-                <li key={line.lineKey} className="flex justify-between gap-2 py-2.5">
+              {(dbOrder.items || []).map((line) => (
+                <li key={line.id} className="flex justify-between gap-2 py-2.5">
                   <span>
                     {line.quantity} × {line.name}
                   </span>
                   <span className="font-semibold tabular-nums">
-                    {formatUSD(line.priceCents * line.quantity)}
+                    {formatUSD(line.lineTotalCents)}
                   </span>
                 </li>
               ))}
@@ -752,146 +724,41 @@ export function PaymentClient({ orderId }) {
               <span className="tabular-nums text-[#E97824]">{totalFormatted}</span>
             </div>
             <p className="mt-2 text-[11px] text-[#756b60] dark:text-[#9e9589]">
+              Pickup Location: {RESTAURANT_INFO.address.street}, Naperville, IL
+            </p>
+            <p className="mt-1 text-[11px] text-[#756b60] dark:text-[#9e9589]">
               Kitchen status:{" "}
-              <strong className={order.kitchenSent ? "text-emerald-600" : "text-[#C6A267]"}>
-                {order.kitchenSent
-                  ? "Sent to kitchen (once)"
+              <strong
+                className={
+                  isTestOrder
+                    ? "text-amber-600 dark:text-amber-400"
+                    : dbOrder.kitchen_sent
+                    ? "text-emerald-600"
+                    : "text-[#C6A267]"
+                }
+              >
+                {isTestOrder
+                  ? "Blocked (Test Order)"
+                  : dbOrder.kitchen_sent
+                  ? "Sent to kitchen"
                   : "Held until payment approved"}
               </strong>
             </p>
             <p className="mt-2 flex items-center gap-1.5 text-[11px] text-[#756b60]">
               <ShieldCheck className="h-3.5 w-3.5 text-[#C6A267]" />
-              <span>Realtime &amp; polling reconnect ready for Phase 5.</span>
+              <span>Live status updates synced automatically.</span>
             </p>
-          </div>
 
-          {/* Demo Private Admin Payment Bot Simulator */}
-          {paymentStatus === PAYMENT_STATUSES.PENDING_REVIEW && (
-            <div className="space-y-4 rounded-3xl border border-dashed border-[#C6A267]/50 bg-[#171717] p-5 text-[#F8F3EA]">
-              <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#C6A267]">
-                <Send className="h-3.5 w-3.5 text-[#E97824]" />
-                <span>Private Admin Bot Preview (Demo)</span>
-              </div>
-
-              {latestPreview && (
-                <div className="overflow-hidden rounded-xl border border-[#F8F3EA]/15 bg-black">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={latestPreview}
-                    alt="Uploaded receipt in admin preview"
-                    className="max-h-48 w-full object-contain"
-                  />
-                </div>
-              )}
-
-              <div className="space-y-1 text-[11px] text-[#d4cbc0]">
-                <p>
-                  <strong>Order:</strong> {order.id} ·{" "}
-                  <strong>Submission:</strong> {order.latestSubmissionId}
-                </p>
-                <p>
-                  <strong>Expected:</strong> {totalFormatted} USD
-                </p>
-                {order.paymentAttempts?.[0]?.duplicateFlagged && (
-                  <p className="font-semibold text-amber-400">
-                    ⚠ Duplicate receipt fingerprint detected!
-                  </p>
-                )}
-              </div>
-
-              <label className="flex items-start gap-2 rounded-xl bg-white/5 p-2.5 text-[11px] text-[#e6dfd5]">
-                <input
-                  type="checkbox"
-                  checked={fundsConfirmed}
-                  onChange={(e) => setFundsConfirmed(e.target.checked)}
-                  className="mt-0.5 accent-[#E97824]"
-                />
-                <span>
-                  I confirm funds were actually received in the restaurant bank
-                  account.
-                </span>
-              </label>
-
-              <button
-                type="button"
-                disabled={!fundsConfirmed}
-                onClick={() => handleSimulatedAdminAction("approve")}
-                className="w-full rounded-xl bg-emerald-600 py-2.5 text-xs font-semibold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:bg-emerald-900/40 disabled:text-emerald-200/50"
+            {paymentStatus === PAYMENT_STATUSES.APPROVED && (
+              <Link
+                href="/orders"
+                className="mt-4 inline-flex h-10 w-full items-center justify-center gap-2 rounded-full bg-[#171717] px-5 text-xs font-semibold text-[#F8F3EA] hover:bg-[#E97824] dark:bg-[#E97824]"
               >
-                Approve Payment (Send to Kitchen Once)
-              </button>
-
-              <div className="space-y-2 border-t border-white/10 pt-3">
-                <select
-                  value={rejectReason}
-                  onChange={(e) => setRejectReason(e.target.value)}
-                  aria-label="Rejection reason"
-                  className="h-9 w-full rounded-lg border border-white/15 bg-[#242220] px-2.5 text-[11px] text-[#F8F3EA]"
-                >
-                  {REJECTION_REASONS.map((r) => (
-                    <option key={r.id} value={r.label}>
-                      {r.label}
-                    </option>
-                  ))}
-                </select>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => handleSimulatedAdminAction("reject")}
-                    className="rounded-xl bg-red-600 py-2 text-[11px] font-semibold text-white hover:bg-red-500"
-                  >
-                    Reject Payment
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleSimulatedAdminAction("recheck")}
-                    className="rounded-xl bg-amber-600 py-2 text-[11px] font-semibold text-white hover:bg-amber-500"
-                  >
-                    Request Recheck
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Attempts History */}
-          {order.paymentAttempts?.length > 0 && (
-            <div className="rounded-3xl border border-[#171717]/10 bg-white p-5 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.16em] text-[#C6A267]">
-                Submission History ({order.paymentAttempts.length})
-              </h3>
-              <ul className="mt-3 space-y-2.5 text-xs">
-                {order.paymentAttempts.map((attempt) => (
-                  <li
-                    key={attempt.submissionId}
-                    className="rounded-2xl bg-[#F8F3EA]/70 p-3 dark:bg-[#171717]"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-semibold">
-                        {attempt.submissionId}
-                      </span>
-                      <span className="text-[10px] font-bold uppercase text-[#C6A267]">
-                        {attempt.status.replaceAll("_", " ")}
-                      </span>
-                    </div>
-                    <p className="mt-1 truncate text-[11px] text-[#655c52] dark:text-[#a89f93]">
-                      {attempt.fileName} · {formatBytes(attempt.fileSizeBytes)}
-                    </p>
-                    {attempt.duplicateFlagged && (
-                      <p className="mt-1 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
-                        Flagged: duplicate SHA-256 receipt fingerprint
-                      </p>
-                    )}
-                    {attempt.rejectionReason && (
-                      <p className="mt-1 text-[10px] text-red-600 dark:text-red-400">
-                        Reason: {attempt.rejectionReason}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+                <span>Track Pickup Status</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+            )}
+          </div>
         </aside>
       </div>
     </div>

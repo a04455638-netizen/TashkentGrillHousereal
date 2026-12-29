@@ -2,24 +2,24 @@ import { NextResponse } from "next/server";
 import { clampQuantity, isValidUSPhone } from "@/lib/format";
 import { isSupabaseAdminConfigured } from "@/lib/supabase/config";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
+import { getAdminSession } from "@/lib/admin/auth";
 import { validateTelegramInitData } from "@/lib/telegramAuth";
 import { checkRateLimit } from "@/lib/security/rateLimit";
 import { safePublicError } from "@/lib/security/errors";
+import { getPaymentTestModeConfig, isAuthorizedTester } from "@/lib/testMode";
 
 /**
- * Server-Side Atomic Order Creation API.
+ * Server-Side Atomic Pickup Order Creation API (LIVE Supabase ONLY).
  *
- * Security guarantees:
- * - Validates customer fields, US phone/ZIP, and quantities on the server.
- * - Never trusts client-supplied prices or totals.
- * - When Supabase is configured, calls `create_order_atomic` RPC which:
- *     1. Enforces `idempotency_key` to prevent duplicate orders.
- *     2. Recalculates every price straight from `public.products`.
- *     3. Rejects unavailable or unverified-price products.
- *     4. Atomically inserts `orders`, `order_items`, `payments`,
- *        `order_status_history`, and `payment_audit_logs`.
- * - When Supabase is NOT configured yet, returns honest `mode: "demo"`,
- *   `connected: false` (never claiming a real order was stored).
+ * Security & Integrity Guarantees:
+ * - Never returns fake/demo order IDs.
+ * - Pickup only: rejects any delivery request with 400.
+ * - Never trusts client-supplied prices, totals, order numbers, or `is_test`.
+ * - Uses `create_order_atomic` RPC (DB recalculates every price + idempotency).
+ * - If real payments are not configured yet (`is_configured = false`):
+ *     - When `test_mode_enabled = true` AND requester is an authorized tester,
+ *       atomically tags the real DB order & payment with `is_test = true`.
+ *     - Otherwise returns 403 clearly explaining ordering is restricted.
  */
 export async function POST(request) {
   const rl = checkRateLimit(request, { keyPrefix: "orders", limit: 10, windowMs: 60_000 });
@@ -34,7 +34,7 @@ export async function POST(request) {
         { status: 400 }
       );
     }
-    const fulfillmentType = "pickup";
+
     const contactName = String(body?.contact?.fullName || "").trim();
     const contactPhone = String(body?.contact?.phone || "").trim();
     const requestedTime = body?.requestedTime ? String(body.requestedTime).trim() : null;
@@ -85,10 +85,7 @@ export async function POST(request) {
       return NextResponse.json(
         {
           ok: false,
-          connected: false,
-          mode: "demo",
-          message:
-            "Supabase is not connected yet. Configure NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY before creating live database orders.",
+          error: "Database is temporarily unavailable. Your bag is saved — please try again shortly.",
         },
         { status: 503 }
       );
@@ -96,8 +93,8 @@ export async function POST(request) {
 
     const admin = createAdminSupabaseClient();
 
-    // Optionally link verified Telegram Mini App customer (never trust unverified IDs)
-    let verifiedCustomerId = null;
+    // Verify Telegram Mini App identity server-side (never trust unverified client IDs)
+    let telegramUser = null;
     const telegramInitData = body?.telegramInitData ? String(body.telegramInitData).trim() : "";
     if (telegramInitData && process.env.TELEGRAM_CUSTOMER_BOT_TOKEN) {
       const check = validateTelegramInitData(
@@ -105,43 +102,106 @@ export async function POST(request) {
         process.env.TELEGRAM_CUSTOMER_BOT_TOKEN
       );
       if (check.valid && check.user?.id) {
-        const { data: cust } = await admin
-          .from("customers")
-          .upsert(
-            {
-              telegram_user_id: check.user.id,
-              telegram_username: check.user.username || null,
-              full_name: contactName,
-              phone: contactPhone,
-            },
-            { onConflict: "telegram_user_id" }
-          )
-          .select("id")
-          .maybeSingle();
-        verifiedCustomerId = cust?.id || null;
+        telegramUser = check.user;
       }
+    }
+
+    // Determine real vs TEST mode strictly from server-side owner settings
+    const testConfig = await getPaymentTestModeConfig();
+    const adminSession = await getAdminSession().catch(() => null);
+    const isTester = isAuthorizedTester({ config: testConfig, adminSession, telegramUser });
+
+    let isTestOrder = false;
+    if (!testConfig.isConfigured) {
+      if (testConfig.enabled && isTester) {
+        isTestOrder = true;
+      } else if (testConfig.enabled) {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              "Ordering is currently in Test Mode for authorized testers only. Real payments are not enabled yet.",
+          },
+          { status: 403 }
+        );
+      } else {
+        return NextResponse.json(
+          {
+            ok: false,
+            error:
+              "Payment details have not been configured yet by the restaurant owner. Please check back soon.",
+          },
+          { status: 503 }
+        );
+      }
+    }
+
+    // Link verified Telegram customer record when present
+    let verifiedCustomerId = null;
+    if (telegramUser?.id) {
+      const { data: cust } = await admin
+        .from("customers")
+        .upsert(
+          {
+            telegram_user_id: telegramUser.id,
+            telegram_username: telegramUser.username || null,
+            full_name: contactName,
+            phone: contactPhone,
+          },
+          { onConflict: "telegram_user_id" }
+        )
+        .select("id")
+        .maybeSingle();
+      verifiedCustomerId = cust?.id || null;
     }
 
     const { data, error } = await admin.rpc("create_order_atomic", {
       p_idempotency_key: idempotencyKey,
       p_customer_id: verifiedCustomerId,
-      p_fulfillment_type: fulfillmentType,
-      p_contact_name: contactName,
+      p_fulfillment_type: "pickup",
+      p_contact_name: isTestOrder ? `[TEST] ${contactName}` : contactName,
       p_contact_phone: contactPhone,
       p_delivery_address: null,
       p_requested_time: requestedTime,
-      p_notes: notes,
+      p_notes: isTestOrder ? `[TEST ORDER] ${notes || ""}`.trim().slice(0, 300) : notes,
       p_items: sanitizedItems,
     });
 
-    if (error) {
+    if (error || !data?.order_id || !data?.order_number) {
       return NextResponse.json(
-        { ok: false, error: error.message },
+        {
+          ok: false,
+          error: error?.message || "Failed to save order to database. Your bag is preserved.",
+        },
         { status: 400 }
       );
     }
 
-    return NextResponse.json({ ok: true, mode: "live", connected: true, data });
+    // If created under authorized Test Mode, tag order & linked payment atomically (AFTER UPDATE trigger syncs payments.is_test)
+    if (isTestOrder) {
+      const { error: tagErr } = await admin
+        .from("orders")
+        .update({ is_test: true })
+        .eq("id", data.order_id);
+
+      if (tagErr) {
+        return NextResponse.json(
+          { ok: false, error: "Could not mark test order isolation flag safely." },
+          { status: 500 }
+        );
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      mode: isTestOrder ? "test" : "live",
+      isTest: isTestOrder,
+      connected: true,
+      data: {
+        ...data,
+        is_test: isTestOrder,
+      },
+    });
   } catch (error) {
     return NextResponse.json(
       {

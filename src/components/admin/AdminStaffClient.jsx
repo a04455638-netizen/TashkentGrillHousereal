@@ -112,7 +112,7 @@ export function AdminStaffClient({ initialStaff, currentAdminId }) {
             className="rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"
           />
           <input
-            placeholder="Telegram User ID (optional, for Phase 7 bot)"
+            placeholder="Telegram User ID (optional, for admin bot)"
             value={form.telegram_user_id}
             onChange={(e) => setForm({ ...form, telegram_user_id: e.target.value })}
             className="rounded-xl border border-[#171717]/15 bg-[#F8F3EA]/50 px-3.5 py-2.5 text-sm dark:border-[#F8F3EA]/15 dark:bg-[#171717]"

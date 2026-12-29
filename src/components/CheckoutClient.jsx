@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -9,13 +9,12 @@ import {
   MapPin,
   ArrowLeft,
   Clock,
-  CreditCard,
-  Banknote,
   Lock,
   ShoppingBag,
   ArrowRight,
   FlaskConical,
   Loader2,
+  AlertCircle,
 } from "lucide-react";
 import { useCartStore } from "@/stores/cartStore";
 import { useOrdersStore } from "@/stores/ordersStore";
@@ -29,13 +28,7 @@ import {
   formatUSPhone,
   isValidUSPhone,
 } from "@/lib/format";
-import { buildDemoOrderSummary } from "@/lib/orderService";
 import { RESTAURANT_INFO } from "@/data/restaurant";
-
-function getPaymentIcon(id) {
-  if (id === "online_payment") return CreditCard;
-  return Banknote;
-}
 
 export function CheckoutClient() {
   const router = useRouter();
@@ -45,6 +38,9 @@ export function CheckoutClient() {
   const createDemoOrder = useOrdersStore((state) => state.createDemoOrder);
   const { user: tgUser, initData, haptic } = useTelegram();
   const { showToast } = useToast();
+  const idempotencyRef = useRef(
+    `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+  );
 
   const [fullName, setFullName] = useState(
     tgUser ? [tgUser.first_name, tgUser.last_name].filter(Boolean).join(" ") : ""
@@ -55,8 +51,15 @@ export function CheckoutClient() {
   const [requestedTime, setRequestedTime] = useState("");
   const [notes, setNotes] = useState("");
   const [errors, setErrors] = useState({});
-  const [testMode, setTestMode] = useState({ enabled: false, canSimulate: false });
+  const [submitError, setSubmitError] = useState(null);
+  const [submitting, setSubmitting] = useState(false);
   const [simulating, setSimulating] = useState(false);
+  const [payMode, setPayMode] = useState({
+    loaded: false,
+    testModeEnabled: false,
+    canSimulate: false,
+    isLivePaymentConfigured: false,
+  });
 
   useEffect(() => {
     fetch("/api/payments/mode", {
@@ -67,10 +70,17 @@ export function CheckoutClient() {
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (d?.ok) {
-          setTestMode({ enabled: Boolean(d.testModeEnabled), canSimulate: Boolean(d.canSimulate) });
+          setPayMode({
+            loaded: true,
+            testModeEnabled: Boolean(d.testModeEnabled),
+            canSimulate: Boolean(d.canSimulate),
+            isLivePaymentConfigured: Boolean(d.isLivePaymentConfigured),
+          });
+        } else {
+          setPayMode((p) => ({ ...p, loaded: true }));
         }
       })
-      .catch(() => {});
+      .catch(() => setPayMode((p) => ({ ...p, loaded: true })));
   }, [initData]);
 
   if (!hydrated) {
@@ -83,7 +93,6 @@ export function CheckoutClient() {
 
   const subtotalCents = calculateSubtotalCents(items);
   const subtotalLabel = formatUSD(subtotalCents) || "$0.00";
-  const paymentOptions = RESTAURANT_INFO.ordering.payments;
 
   if (items.length === 0) {
     return (
@@ -124,41 +133,101 @@ export function CheckoutClient() {
     return Object.keys(nextErrors).length === 0;
   };
 
-  const handleSubmit = (event) => {
+  /**
+   * Real Server-Side Order Creation via POST /api/orders -> create_order_atomic.
+   * NEVER invents fake order IDs or silently falls back to localStorage demo orders.
+   * NEVER navigates until Supabase confirms insertion and returns order_number.
+   */
+  const handleSubmit = async (event) => {
     event.preventDefault();
+    setSubmitError(null);
     if (!validate()) {
       haptic("error");
       return;
     }
 
-    const requestedLabel =
-      requestedTimeMode === "asap"
-        ? "ASAP Pickup"
-        : `${requestedDate} at ${requestedTime}`;
+    setSubmitting(true);
+    try {
+      const requestedLabel =
+        requestedTimeMode === "asap"
+          ? "ASAP Pickup"
+          : `${requestedDate} at ${requestedTime}`;
 
-    const summary = buildDemoOrderSummary({
-      items,
-      contact: {
-        fullName: fullName.trim(),
-        phone: formatUSPhone(phone),
-      },
-      notes,
-    });
+      const res = await fetch("/api/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          idempotencyKey: idempotencyRef.current,
+          fulfillmentType: "pickup",
+          contact: {
+            fullName: fullName.trim(),
+            phone: formatUSPhone(phone),
+          },
+          requestedTime: requestedLabel,
+          notes,
+          telegramInitData: initData || "",
+          items: items.map((i) => ({
+            id: i.id,
+            quantity: i.quantity,
+            specialInstructions: i.specialInstructions || "",
+          })),
+        }),
+      });
 
-    const saved = createDemoOrder({
-      ...summary,
-      fulfillmentType: "pickup",
-      requestedTime: requestedLabel,
-      paymentMethod: "manual_bank_transfer_demo",
-      paymentStatusLabel: "Awaiting manual transfer receipt",
-    });
+      const json = await res.json().catch(() => ({ ok: false, error: "Invalid server response." }));
+      if (!res.ok || !json?.ok || !json?.data?.order_number) {
+        const msg = json?.error || "Could not create order in database. Your bag is saved.";
+        setSubmitError(msg);
+        haptic("error");
+        showToast(msg, "error");
+        return;
+      }
 
-    haptic("success");
-    clearCart();
-    router.push(`/payment/${encodeURIComponent(saved.id)}`);
+      const dbOrder = json.data;
+
+      // Cache real Supabase order metadata locally so the Payment screen can authenticate via orderAccessToken
+      createDemoOrder({
+        id: dbOrder.order_number,
+        dbOrderId: dbOrder.order_id,
+        paymentId: dbOrder.payment_id,
+        orderAccessToken: dbOrder.order_access_token,
+        isDemo: false,
+        isTest: Boolean(dbOrder.is_test),
+        submitted: true,
+        fulfillmentType: "pickup",
+        itemCount: items.reduce((s, i) => s + i.quantity, 0),
+        subtotalCents: dbOrder.total_cents,
+        contact: {
+          fullName: dbOrder.is_test ? `[TEST] ${fullName.trim()}` : fullName.trim(),
+          phone: formatUSPhone(phone),
+        },
+        notes: notes.trim(),
+        items,
+        requestedTime: requestedLabel,
+        paymentStatus: dbOrder.payment_status || "AWAITING_PAYMENT",
+        status: "pending",
+        kitchenSent: false,
+      });
+
+      haptic("success");
+      clearCart();
+      router.push(`/payment/${encodeURIComponent(dbOrder.order_number)}`);
+    } catch {
+      const msg = "Network error while creating your order. Your bag is preserved — please try again.";
+      setSubmitError(msg);
+      haptic("error");
+      showToast(msg, "error");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
+  /**
+   * Authorized Test Payment Mode shortcut: creates real isolated is_test=true order
+   * + watermarked TEST receipt image & dispatches immediately to @TashkentGrillAdminBot.
+   */
   const handleSimulatePayment = async () => {
+    setSubmitError(null);
     if (!validate()) {
       haptic("error");
       return;
@@ -174,6 +243,7 @@ export function CheckoutClient() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          idempotencyKey: `sim-${idempotencyRef.current}`,
           contact: { fullName: fullName.trim(), phone: formatUSPhone(phone) },
           requestedTime: requestedLabel,
           notes,
@@ -185,18 +255,22 @@ export function CheckoutClient() {
           })),
         }),
       });
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
+      const data = await res.json().catch(() => ({ ok: false, error: "Invalid server response." }));
+      if (!res.ok || !data.ok || !data.orderNumber) {
+        const msg = data.error || "Test simulation failed. Your bag is saved.";
+        setSubmitError(msg);
         haptic("error");
-        showToast(data.error || "Test simulation failed.", "error");
+        showToast(msg, "error");
         return;
       }
 
-      // Store local reference for immediate payment waiting screen + Realtime tracking
       createDemoOrder({
         id: data.orderNumber,
+        dbOrderId: data.orderId,
         orderAccessToken: data.orderAccessToken,
+        isDemo: false,
         isTest: true,
+        submitted: true,
         fulfillmentType: "pickup",
         itemCount: items.reduce((s, i) => s + i.quantity, 0),
         subtotalCents: data.amountCents,
@@ -206,6 +280,7 @@ export function CheckoutClient() {
         requestedTime: requestedLabel,
         paymentStatus: "PENDING_REVIEW",
         latestSubmissionId: data.submissionId,
+        status: "pending",
         kitchenSent: false,
       });
 
@@ -213,12 +288,14 @@ export function CheckoutClient() {
       showToast(
         data.adminBotDispatched
           ? "Test receipt sent to Admin Telegram Bot!"
-          : "Test payment submitted for review."
+          : "Test order & receipt created in database."
       );
       clearCart();
       router.push(`/payment/${encodeURIComponent(data.orderNumber)}`);
     } catch {
-      showToast("Network error simulating test payment.", "error");
+      const msg = "Network error simulating test payment. Your bag is preserved.";
+      setSubmitError(msg);
+      showToast(msg, "error");
     } finally {
       setSimulating(false);
     }
@@ -234,8 +311,8 @@ export function CheckoutClient() {
         <span>Back to Bag</span>
       </Link>
 
-      {/* Test Mode Banner (visible when owner enables Test Payment Mode) */}
-      {testMode.enabled && (
+      {/* Clear TEST MODE Banner */}
+      {payMode.testModeEnabled && (
         <div
           role="alert"
           className="mt-4 flex items-start gap-3 rounded-3xl border-2 border-amber-500/70 bg-amber-500/15 p-4 text-[#171717] dark:text-[#F8F3EA]"
@@ -246,28 +323,39 @@ export function CheckoutClient() {
               🧪 TEST MODE ACTIVE — No Real Payments
             </p>
             <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#e5dcd0]">
-              {testMode.canSimulate
-                ? "You are signed in as an authorized tester. Use Simulate Payment below to send a watermarked test receipt to the Admin Telegram Bot without entering bank details."
-                : "Test Payment Mode is enabled for authorized testers only. Real bank transfers are not configured yet."}
+              {payMode.canSimulate
+                ? "Authorized tester verified. Creating an order saves a real isolated TEST record in the database (excluded from real revenue & kitchen). Upload a test receipt or click Simulate Payment below."
+                : "Test Payment Mode is active for authorized testers only. Real payments are not configured yet."}
             </p>
           </div>
         </div>
       )}
 
+      {/* Database / Server Error Banner */}
+      {submitError && (
+        <div
+          role="alert"
+          className="mt-4 flex items-start gap-3 rounded-3xl border border-red-500/50 bg-red-500/10 p-4 text-sm text-red-800 dark:text-red-300"
+        >
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0" />
+          <div>
+            <p className="font-bold">Could not create order</p>
+            <p className="mt-0.5 text-xs">{submitError}</p>
+          </div>
+        </div>
+      )}
+
       {/* Pickup Notice Banner */}
-      <div
-        role="alert"
-        className="mt-4 flex items-start gap-3 rounded-3xl border border-[#E97824]/45 bg-[#E97824]/10 p-4 text-[#171717] dark:bg-[#E97824]/14 dark:text-[#F8F3EA] sm:p-5"
-      >
+      <div className="mt-4 flex items-start gap-3 rounded-3xl border border-[#E97824]/45 bg-[#E97824]/10 p-4 text-[#171717] dark:bg-[#E97824]/14 dark:text-[#F8F3EA] sm:p-5">
         <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-[#E97824]" />
         <div>
           <p className="text-sm font-bold">
             Pickup Only — Manual Transfer Verification
           </p>
           <p className="mt-1 text-xs leading-relaxed text-[#4e473f] dark:text-[#dfd6cb]">
-            All orders are prepared fresh for in-store pickup at our Naperville
-            location. After creating your order, you&apos;ll upload proof of payment
-            for verification before our kitchen begins preparing it.
+            All orders are prepared fresh for in-store pickup in Naperville. Your
+            final total is calculated on the server and saved before moving to the
+            receipt upload screen.
           </p>
         </div>
       </div>
@@ -282,7 +370,7 @@ export function CheckoutClient() {
         className="mt-6 grid gap-8 lg:grid-cols-12"
       >
         <div className="space-y-6 lg:col-span-7">
-          {/* 1. Pickup Location (Automatically Selected) */}
+          {/* 1. Pickup Location */}
           <section className="rounded-3xl border border-[#171717]/10 bg-white p-5 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
@@ -357,7 +445,7 @@ export function CheckoutClient() {
             </div>
           </section>
 
-          {/* 3. Pickup Time & Order Notes */}
+          {/* 3. Pickup Time & Notes */}
           <section className="space-y-4 rounded-3xl border border-[#171717]/10 bg-white p-5 dark:border-[#F8F3EA]/10 dark:bg-[#201f1e]">
             <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-[#C6A267]">
               3 · Requested Pickup Time &amp; Notes
@@ -463,42 +551,17 @@ export function CheckoutClient() {
               </span>
             </div>
 
-            <div className="space-y-2.5">
-              <div className="rounded-2xl border border-[#C6A267]/45 bg-[#C6A267]/10 p-3.5 text-xs text-[#4e473f] dark:text-[#dfd6cb]">
-                <p className="font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                  Manual Bank Transfer + Receipt Verification
-                </p>
-                <p className="mt-1 leading-relaxed">
-                  After creating your order, you&apos;ll see the exact amount,
-                  restaurant-approved transfer destination, and mandatory receipt
-                  upload screen. Orders are held until payment is verified.
-                </p>
-              </div>
-              {paymentOptions.map((option) => {
-                const Icon = getPaymentIcon(option.id);
-                return (
-                  <div
-                    key={option.id}
-                    aria-disabled="true"
-                    className="flex items-start justify-between gap-3 rounded-2xl border border-dashed border-[#171717]/15 bg-[#F8F3EA]/45 p-3.5 opacity-80 dark:border-[#F8F3EA]/15 dark:bg-[#171717]/60"
-                  >
-                    <div className="flex items-start gap-3">
-                      <Icon className="mt-0.5 h-4 w-4 shrink-0 text-[#756b60]" />
-                      <div>
-                        <p className="text-sm font-semibold text-[#171717] dark:text-[#F8F3EA]">
-                          {option.label}
-                        </p>
-                        <p className="mt-0.5 text-xs text-[#655c52] dark:text-[#9e9589]">
-                          {option.description}
-                        </p>
-                      </div>
-                    </div>
-                    <span className="shrink-0 rounded-full border border-[#C6A267]/35 bg-[#C6A267]/12 px-2.5 py-0.5 text-[10px] font-semibold text-[#C6A267]">
-                      {option.statusLabel}
-                    </span>
-                  </div>
-                );
-              })}
+            <div className="rounded-2xl border border-[#C6A267]/45 bg-[#C6A267]/10 p-3.5 text-xs text-[#4e473f] dark:text-[#dfd6cb]">
+              <p className="font-semibold text-[#171717] dark:text-[#F8F3EA]">
+                {payMode.testModeEnabled && !payMode.isLivePaymentConfigured
+                  ? "Simulated Test Transfer + Receipt Upload"
+                  : "Manual Bank Transfer + Mandatory Receipt Verification"}
+              </p>
+              <p className="mt-1 leading-relaxed">
+                After creating your order in our database, you&apos;ll receive a
+                unique Order ID and upload a receipt image for verification.
+                Unpaid orders are never sent to the kitchen.
+              </p>
             </div>
           </section>
         </div>
@@ -525,9 +588,7 @@ export function CheckoutClient() {
                       )}
                     </div>
                     <span className="shrink-0 font-semibold tabular-nums text-[#171717] dark:text-[#F8F3EA]">
-                      {formatUSD(
-                        calculateLineTotalCents(item.priceCents, item.quantity)
-                      )}
+                      {formatUSD(calculateLineTotalCents(item.priceCents, item.quantity))}
                     </span>
                   </div>
                 </li>
@@ -536,35 +597,29 @@ export function CheckoutClient() {
 
             <div className="space-y-2.5 border-t border-[#171717]/10 pt-4 text-sm dark:border-[#F8F3EA]/10">
               <div className="flex items-center justify-between">
-                <span className="text-[#655c52] dark:text-[#a89f93]">
-                  Subtotal
-                </span>
+                <span className="text-[#655c52] dark:text-[#a89f93]">Subtotal</span>
                 <span className="text-base font-bold tabular-nums text-[#171717] dark:text-[#F8F3EA]">
                   {subtotalLabel}
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-[#756b60] dark:text-[#9e9589]">
-                  Fulfillment
-                </span>
+                <span className="text-[#756b60] dark:text-[#9e9589]">Fulfillment</span>
                 <span className="font-semibold text-[#171717] dark:text-[#F8F3EA]">
                   Pickup Only
                 </span>
               </div>
               <div className="flex items-center justify-between text-xs">
-                <span className="text-[#756b60] dark:text-[#9e9589]">
-                  Taxes &amp; fees
-                </span>
+                <span className="text-[#756b60] dark:text-[#9e9589]">Taxes &amp; fees</span>
                 <span className="font-medium text-[#C6A267]">
                   Confirmed at restaurant
                 </span>
               </div>
             </div>
 
-            {testMode.enabled && testMode.canSimulate && (
+            {payMode.testModeEnabled && payMode.canSimulate && (
               <button
                 type="button"
-                disabled={simulating}
+                disabled={simulating || submitting}
                 onClick={handleSimulatePayment}
                 className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full border-2 border-amber-500 bg-amber-500/15 px-6 text-sm font-bold text-amber-900 transition-all hover:bg-amber-500 hover:text-white disabled:opacity-60 dark:text-amber-300 dark:hover:text-[#171717]"
               >
@@ -579,10 +634,18 @@ export function CheckoutClient() {
 
             <button
               type="submit"
-              className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#E97824] px-6 text-sm font-semibold text-white shadow-lg shadow-[#E97824]/25 transition-all hover:bg-[#d46515] active:scale-[0.98]"
+              disabled={submitting || simulating}
+              className="inline-flex h-13 w-full items-center justify-center gap-2 rounded-full bg-[#E97824] px-6 text-sm font-semibold text-white shadow-lg shadow-[#E97824]/25 transition-all hover:bg-[#d46515] active:scale-[0.98] disabled:opacity-60"
             >
-              <span>Create Order &amp; Continue to Payment</span>
-              <ArrowRight className="h-4 w-4" />
+              {submitting ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : null}
+              <span>
+                {submitting
+                  ? "Creating Order..."
+                  : "Create Order & Continue to Payment"}
+              </span>
+              {!submitting && <ArrowRight className="h-4 w-4" />}
             </button>
           </div>
         </aside>
