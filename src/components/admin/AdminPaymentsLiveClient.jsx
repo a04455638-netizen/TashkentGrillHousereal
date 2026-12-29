@@ -350,7 +350,9 @@ export function AdminPaymentsLiveClient({ role }) {
                         className="mt-0.5 h-4 w-4 accent-[#E97824]"
                       />
                       <span>
-                        I confirm that the payment has been received in the restaurant&apos;s bank account.
+                        {payment.is_test
+                          ? "I confirm this is a SIMULATED TEST approval (no real funds received; order will NOT enter the real kitchen)."
+                          : "I confirm that the payment has been received in the restaurant's bank account."}
                       </span>
                     </label>
 
@@ -414,7 +416,7 @@ export function AdminPaymentsLiveClient({ role }) {
                 <div>
                   <span className="font-bold uppercase text-[#E97824]">{log.action}</span>{" "}
                   <span className="text-[#655c52] dark:text-[#a89f93]">
-                    {log.actor} · {log.actor_type}
+                    {log.actor_id || log.actor || "system"} · {log.actor_type}
                   </span>
                 </div>
                 <span className="text-[11px] text-[#756b60]">{formatChicagoDateTime(log.created_at)}</span>

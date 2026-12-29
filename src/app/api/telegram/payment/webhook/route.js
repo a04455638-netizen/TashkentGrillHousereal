@@ -147,16 +147,27 @@ export async function POST(request) {
 
       const data = String(cb.data || "");
 
-      // 1. Step 1 of Approve -> ask for second confirmation!
+      // 1. Step 1 of Approve -> ask for explicit confirmation (real funds vs simulated TEST)!
       if (data.startsWith("pa:ak:")) {
         const submissionId = data.slice(6);
+        const payment = await lookupPaymentBySubmission(submissionId);
+        const isTestOrder = Boolean(payment?.is_test || payment?.orders?.is_test);
         await answerTelegramCallback(token, { callbackQueryId: cb.id });
         if (chatId && messageId) {
           await editTelegramMessageCaption(token, {
             chatId,
             messageId,
-            caption: `CONFIRM APPROVAL (${submissionId})\n\nHave you verified that the funds have actually arrived in the restaurant account?`,
-            replyMarkup: buildApproveConfirmKeyboard(submissionId),
+            caption: isTestOrder
+              ? `🧪 CONFIRM SIMULATED APPROVAL (${submissionId})\n\nNo real funds are required. Approving will mark this TEST order accepted and keep it BLOCKED from the real kitchen.`
+              : `CONFIRM APPROVAL (${submissionId})\n\nHave you verified that the funds have actually arrived in the restaurant account?`,
+            replyMarkup: isTestOrder
+              ? {
+                  inline_keyboard: [
+                    [{ text: "🧪 Yes, approve simulated test", callback_data: `pa:ay:${submissionId}` }],
+                    [{ text: "⬅️ Go back", callback_data: `pa:bk:${submissionId}` }],
+                  ],
+                }
+              : buildApproveConfirmKeyboard(submissionId),
           });
         }
         return NextResponse.json({ ok: true });

@@ -123,7 +123,7 @@ export async function POST(request) {
     const admin = createAdminSupabaseClient();
     const { data: orderRow, error: orderErr } = await admin
       .from("orders")
-      .select("id, order_number, customer_id, order_access_token_hash, contact_name, contact_phone, fulfillment_type, total_cents, order_items(product_name_snapshot, quantity)")
+      .select("id, order_number, customer_id, order_access_token_hash, contact_name, contact_phone, fulfillment_type, total_cents, is_test, order_items(product_name_snapshot, quantity)")
       .eq("order_number", orderId)
       .maybeSingle();
 
@@ -259,6 +259,7 @@ export async function POST(request) {
       ext,
       duplicateWarning: submission.duplicate_flagged,
       submittedAt: new Date().toISOString(),
+      isTest: Boolean(orderRow.is_test),
     });
 
     // Notify customer (in-app + Telegram Bot 1 if linked)
@@ -267,13 +268,14 @@ export async function POST(request) {
       orderNumber: orderRow.order_number,
       customerId: orderRow.customer_id,
       eventType: "receipt_received",
-      params: { amountFormatted: formatUSD(orderRow.total_cents) || "$0.00" },
+      params: { amountFormatted: formatUSD(orderRow.total_cents) || "$0.00", isTest: Boolean(orderRow.is_test) },
     });
     await sendCustomerNotification({
       orderId: orderRow.id,
       orderNumber: orderRow.order_number,
       customerId: orderRow.customer_id,
       eventType: "payment_under_review",
+      params: { isTest: Boolean(orderRow.is_test) },
     });
 
     return NextResponse.json({

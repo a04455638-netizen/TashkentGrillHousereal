@@ -66,15 +66,34 @@ export async function POST(request) {
     let orderRow = null;
     let orderAccessToken = String(body?.orderAccessToken || "").trim();
 
-    // Reuse existing test order (e.g., resubmitting test receipt after rejection/recheck)
+    // Reuse existing test order (verify ownership before attaching a new test receipt)
     const existingOrderNumber = String(body?.existingOrderNumber || "").trim();
     if (existingOrderNumber) {
       const { data: existing } = await admin
         .from("orders")
-        .select("id, order_number, customer_id, contact_name, contact_phone, total_cents, is_test, order_items(product_name_snapshot, quantity)")
+        .select("id, order_number, customer_id, order_access_token_hash, contact_name, contact_phone, total_cents, is_test, order_items(product_name_snapshot, quantity)")
         .eq("order_number", existingOrderNumber)
         .maybeSingle();
       if (existing && existing.is_test) {
+        let ownerOk = Boolean(adminSession?.admin?.is_active);
+        if (!ownerOk && orderAccessToken && existing.order_access_token_hash) {
+          const hash = crypto.createHash("sha256").update(orderAccessToken).digest("hex");
+          const a = Buffer.from(hash, "utf8");
+          const b = Buffer.from(existing.order_access_token_hash, "utf8");
+          if (a.length === b.length && crypto.timingSafeEqual(a, b)) ownerOk = true;
+        }
+        if (!ownerOk && telegramUser?.id && existing.customer_id) {
+          const { data: cust } = await admin
+            .from("customers")
+            .select("id")
+            .eq("id", existing.customer_id)
+            .eq("telegram_user_id", telegramUser.id)
+            .maybeSingle();
+          if (cust) ownerOk = true;
+        }
+        if (!ownerOk) {
+          return NextResponse.json({ ok: false, error: "Unauthorized to reuse this test order." }, { status: 403 });
+        }
         orderRow = existing;
       }
     }
