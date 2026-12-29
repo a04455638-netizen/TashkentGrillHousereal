@@ -2,7 +2,10 @@ import { NextResponse } from "next/server";
 import { requireAdminApi } from "@/lib/admin/auth";
 import { PERMISSIONS } from "@/lib/admin/roles";
 import { createAdminSupabaseClient } from "@/lib/supabase/server";
-import { sendCustomerNotification } from "@/lib/telegram/notifications";
+import {
+  sendCustomerNotification,
+  syncAdminTelegramReceiptMessage,
+} from "@/lib/telegram/notifications";
 
 export async function GET() {
   const auth = await requireAdminApi(PERMISSIONS.orders);
@@ -11,7 +14,7 @@ export async function GET() {
   const admin = createAdminSupabaseClient();
   let query = admin
     .from("orders")
-    .select("*, order_items(*), order_status_history(*)")
+    .select("*, order_items(*), order_status_history(*), payments(status, rejection_reason, latest_submission_id, is_simulated_approval)")
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -59,6 +62,83 @@ export async function PATCH(request) {
       { ok: false, error: "Pickup only. Delivery statuses are disabled." },
       { status: 400 }
     );
+  }
+
+  // Atomic Order & Payment Cancellation (Owner / Manager ONLY — never Kitchen)
+  if (nextStatus === "cancelled") {
+    if (!["owner", "manager"].includes(auth.session.role)) {
+      return NextResponse.json(
+        { ok: false, error: "Only owners and managers can cancel orders." },
+        { status: 403 }
+      );
+    }
+
+    const reason = String(body?.reason || "").trim().slice(0, 300);
+    if (reason.length < 2) {
+      return NextResponse.json(
+        { ok: false, error: "Please provide a cancellation reason." },
+        { status: 400 }
+      );
+    }
+
+    const reviewer = `${auth.session.user.email || auth.session.role} (${auth.session.role})`;
+    const { data: cancelData, error: cancelErr } = await admin.rpc("cancel_order_atomic", {
+      p_order_id: orderId,
+      p_reason: reason,
+      p_reviewer: reviewer,
+      p_actor_type: "admin_web",
+    });
+
+    if (cancelErr || !cancelData?.ok) {
+      const missingRpc = cancelErr?.code === "PGRST202" || cancelErr?.code === "42883";
+      return NextResponse.json(
+        {
+          ok: false,
+          error: missingRpc
+            ? "Database cancellation function requires running migration 202612290007_cancel_order_atomic.sql."
+            : cancelErr?.message || "Failed to cancel order atomically.",
+        },
+        { status: missingRpc ? 500 : 400 }
+      );
+    }
+
+    // Clear outdated Approve/Reject buttons on Bot 2 if a receipt was submitted
+    if (cancelData.latest_submission_id) {
+      await syncAdminTelegramReceiptMessage({
+        orderId: cancelData.order_id,
+        orderNumber: cancelData.order_number,
+        submissionId: cancelData.latest_submission_id,
+        newStatus: "CANCELLED",
+        reviewer,
+        reason,
+      }).catch(() => {});
+    }
+
+    // Notify customer in EN/UZ/RU (in-app + Telegram Bot 1 when linked)
+    const notifResult = await sendCustomerNotification({
+      orderId: cancelData.order_id,
+      orderNumber: cancelData.order_number,
+      customerId: order.customer_id,
+      eventType: "cancelled",
+      params: {
+        reason,
+        fulfillmentType: "pickup",
+        isTest: Boolean(cancelData.is_test),
+      },
+    });
+
+    const { data: refreshed } = await admin
+      .from("orders")
+      .select("*")
+      .eq("id", orderId)
+      .single();
+
+    return NextResponse.json({
+      ok: true,
+      order: refreshed || { ...order, status: "cancelled", payment_status: cancelData.payment_status },
+      cancellation: cancelData,
+      customerNotified: Boolean(notifResult?.telegramSent),
+    });
   }
 
   const kitchenStages = ["accepted", "preparing", "ready", "completed"];

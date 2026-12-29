@@ -142,6 +142,8 @@ export async function syncAdminTelegramReceiptMessage({
       ? `✅ APPROVED by ${reviewer}`
       : newStatus === "REJECTED"
       ? `❌ REJECTED by ${reviewer}${reason ? `\nReason: ${reason}` : ""}`
+      : newStatus === "CANCELLED"
+      ? `🚫 CANCELLED by ${reviewer}${reason ? `\nReason: ${reason}` : ""}`
       : `🔄 RECHECK REQUESTED by ${reviewer}${reason ? `\nNote: ${reason}` : ""}`;
 
   const caption = [

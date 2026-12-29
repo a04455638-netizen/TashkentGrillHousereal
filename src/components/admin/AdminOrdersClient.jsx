@@ -11,6 +11,9 @@ import {
   Phone,
   ClipboardList,
   ShieldCheck,
+  XCircle,
+  Loader2,
+  FlaskConical,
 } from "lucide-react";
 import { formatUSD } from "@/lib/format";
 import { formatChicagoDateTime } from "@/lib/admin/timezone";
@@ -35,19 +38,32 @@ function matchTab(order, tabId) {
   return order.status === tabId;
 }
 
+const CANCEL_REASONS = [
+  "Customer requested cancellation",
+  "Payment not received",
+  "Ordered by mistake",
+  "Item out of stock",
+];
+
 function getNextActions(order, role) {
-  if (order.payment_status !== "APPROVED" || order.status === "cancelled" || order.status === "completed") {
+  if (order.status === "cancelled" || order.status === "completed") {
     return [];
   }
-  const simPrefix = order.is_test ? "Simulate " : "";
+  const canCancel = role === "owner" || role === "manager";
   const actions = [];
-  if (order.status === "accepted") actions.push({ status: "preparing", label: `${simPrefix}Preparing` });
-  if (order.status === "preparing") actions.push({ status: "ready", label: `${simPrefix}Ready for Pickup` });
-  if (order.status === "ready") {
-    actions.push({ status: "completed", label: `${simPrefix}Complete Pickup` });
+
+  if (order.payment_status === "APPROVED") {
+    const simPrefix = order.is_test ? "Simulate " : "";
+    if (order.status === "accepted") actions.push({ status: "preparing", label: `${simPrefix}Preparing` });
+    if (order.status === "preparing") actions.push({ status: "ready", label: `${simPrefix}Ready for Pickup` });
+    if (order.status === "ready") {
+      actions.push({ status: "completed", label: `${simPrefix}Complete Pickup` });
+    }
   }
-  if (role !== "kitchen" && ["accepted", "preparing", "ready"].includes(order.status)) {
-    actions.push({ status: "cancelled", label: "Cancel", danger: true });
+
+  // Allow Owner & Manager to cancel ANY unpaid or active order (AWAITING_PAYMENT, PENDING_REVIEW, RECHECK_REQUIRED, REJECTED, accepted, preparing, ready)
+  if (canCancel) {
+    actions.push({ status: "cancelled", label: "Cancel Order", danger: true });
   }
   return actions;
 }
@@ -57,9 +73,13 @@ export function AdminOrdersClient({ role }) {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [tab, setTab] = useState(role === "kitchen" ? "accepted" : "all");
+  const [scope, setScope] = useState("all"); // "all" | "real" | "test"
   const [query, setQuery] = useState("");
   const [soundEnabled, setSoundEnabled] = useState(false);
   const [printOrder, setPrintOrder] = useState(null);
+  const [cancelTarget, setCancelTarget] = useState(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
   const prevCountRef = useRef(0);
 
   const playChime = useCallback(() => {
@@ -119,9 +139,15 @@ export function AdminOrdersClient({ role }) {
     ? ORDER_TABS.filter((t) => !["awaiting_payment", "pending_verification"].includes(t.id))
     : ORDER_TABS;
 
+  const scopedOrders = useMemo(() => {
+    if (scope === "real") return orders.filter((o) => !o.is_test);
+    if (scope === "test") return orders.filter((o) => Boolean(o.is_test));
+    return orders;
+  }, [orders, scope]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return orders.filter((o) => {
+    return scopedOrders.filter((o) => {
       if (!matchTab(o, tab)) return false;
       if (q) {
         const hay = `${o.order_number} ${o.contact_name || ""} ${o.contact_phone || ""}`.toLowerCase();
@@ -129,7 +155,46 @@ export function AdminOrdersClient({ role }) {
       }
       return true;
     });
-  }, [orders, tab, query]);
+  }, [scopedOrders, tab, query]);
+
+  async function confirmCancelOrder(event) {
+    event.preventDefault();
+    if (!cancelTarget) return;
+    const trimmed = cancelReason.trim();
+    if (trimmed.length < 2) {
+      showToast("Please enter a cancellation reason.", "error");
+      return;
+    }
+    setCancelling(true);
+    try {
+      const res = await fetch("/api/admin/orders", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orderId: cancelTarget.id,
+          status: "cancelled",
+          reason: trimmed,
+        }),
+      });
+      const data = await res.json().catch(() => ({ ok: false, error: "Invalid server response." }));
+      if (!res.ok || !data.ok) {
+        showToast(data.error || "Failed to cancel order.", "error");
+        return;
+      }
+      showToast(
+        data.customerNotified
+          ? `Order #${cancelTarget.order_number} cancelled & customer notified.`
+          : `Order #${cancelTarget.order_number} cancelled.`
+      );
+      setCancelTarget(null);
+      setCancelReason("");
+      await loadOrders(true);
+    } catch {
+      showToast("Network error while cancelling order.", "error");
+    } finally {
+      setCancelling(false);
+    }
+  }
 
   async function updateOrder(orderId, payload, okMsg) {
     const res = await fetch("/api/admin/orders", {
@@ -190,11 +255,40 @@ export function AdminOrdersClient({ role }) {
         </div>
       </div>
 
-      {/* Tabs + Search */}
+      {/* Scope Filter (All / Real / Test) + Status Tabs + Search */}
       <div className="space-y-3 rounded-3xl border border-[#171717]/10 bg-white p-4 shadow-sm dark:border-[#F8F3EA]/10 dark:bg-[#201f1e] print:hidden">
+        {role !== "kitchen" && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-[#171717]/8 pb-3 dark:border-[#F8F3EA]/8">
+            <span className="mr-1 text-[10px] font-bold uppercase tracking-[0.16em] text-[#756b60]">
+              Orders:
+            </span>
+            {[
+              { id: "all", label: "All", count: orders.length },
+              { id: "real", label: "Real", count: orders.filter((o) => !o.is_test).length },
+              { id: "test", label: "Test", count: orders.filter((o) => Boolean(o.is_test)).length },
+            ].map((s) => (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setScope(s.id)}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  scope === s.id
+                    ? s.id === "test"
+                      ? "bg-amber-500 text-white"
+                      : "bg-[#E97824] text-white"
+                    : "border border-[#171717]/12 text-[#4e473f] hover:border-[#E97824] dark:border-[#F8F3EA]/12 dark:text-[#d4cbc0]"
+                }`}
+              >
+                {s.id === "test" && <FlaskConical className="h-3 w-3" />}
+                {s.label} ({s.count})
+              </button>
+            ))}
+          </div>
+        )}
+
         <div className="flex flex-wrap gap-2">
           {visibleTabs.map((t) => {
-            const count = orders.filter((o) => matchTab(o, t.id)).length;
+            const count = scopedOrders.filter((o) => matchTab(o, t.id)).length;
             return (
               <button
                 key={t.id}
@@ -310,6 +404,16 @@ export function AdminOrdersClient({ role }) {
                     </p>
                   )}
 
+                  {order.status === "cancelled" &&
+                    (Array.isArray(order.payments) ? order.payments[0]?.rejection_reason : order.payments?.rejection_reason) && (
+                      <p className="mt-2 rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-1.5 text-xs text-red-800 dark:text-red-300">
+                        <strong>Cancellation Reason:</strong>{" "}
+                        {Array.isArray(order.payments)
+                          ? order.payments[0].rejection_reason
+                          : order.payments.rejection_reason}
+                      </p>
+                    )}
+
                   {/* ETA + Actions */}
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[#171717]/10 pt-3 dark:border-[#F8F3EA]/10">
                     <div className="flex items-center gap-1.5">
@@ -353,18 +457,24 @@ export function AdminOrdersClient({ role }) {
                         <button
                           key={act.status}
                           type="button"
-                          onClick={() =>
+                          onClick={() => {
+                            if (act.status === "cancelled") {
+                              setCancelTarget(order);
+                              setCancelReason("");
+                              return;
+                            }
                             updateOrder(
                               order.id,
                               { status: act.status },
                               `Order moved to ${act.status.replace(/_/g, " ")}.`
-                            )
-                          }
-                          className={`rounded-xl px-3.5 py-2 text-xs font-bold text-white ${
+                            );
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-bold text-white ${
                             act.danger ? "bg-red-600 hover:bg-red-700" : "bg-[#E97824] hover:bg-[#d46515]"
                           }`}
                         >
-                          {act.label}
+                          {act.danger && <XCircle className="h-3.5 w-3.5" />}
+                          <span>{act.label}</span>
                         </button>
                       ))}
                     </div>
@@ -375,6 +485,113 @@ export function AdminOrdersClient({ role }) {
           </div>
         )}
       </div>
+
+      {/* Cancel Order Confirmation Dialog */}
+      {cancelTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-order-dialog-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs print:hidden"
+          onClick={() => {
+            if (!cancelling) {
+              setCancelTarget(null);
+              setCancelReason("");
+            }
+          }}
+        >
+          <form
+            onSubmit={confirmCancelOrder}
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-3xl border border-[#171717]/12 bg-white p-6 shadow-2xl dark:border-[#F8F3EA]/12 dark:bg-[#201f1e]"
+          >
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-500/12 text-red-600 dark:text-red-400">
+                <XCircle className="h-5 w-5" />
+              </div>
+              <div>
+                <h2
+                  id="cancel-order-dialog-title"
+                  className="font-serif text-2xl font-semibold text-[#171717] dark:text-[#F8F3EA]"
+                >
+                  Cancel Order #{cancelTarget.order_number}
+                </h2>
+                <p className="mt-0.5 text-xs text-[#655c52] dark:text-[#a89f93]">
+                  {formatUSD(cancelTarget.total_cents)} · {cancelTarget.payment_status}
+                  {cancelTarget.is_test ? " · TEST ORDER" : ""}
+                </p>
+              </div>
+            </div>
+
+            <p className="rounded-2xl border border-red-500/25 bg-red-500/8 p-3 text-xs leading-relaxed text-red-800 dark:text-red-300">
+              This will cancel both the order and its payment record atomically,
+              block any future receipt uploads or approvals, record the reason in
+              audit history, and notify the customer when linked to Telegram.
+            </p>
+
+            <div className="space-y-2">
+              <label
+                htmlFor="cancel-order-reason"
+                className="block text-xs font-bold text-[#171717] dark:text-[#F8F3EA]"
+              >
+                Cancellation Reason *
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {CANCEL_REASONS.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setCancelReason(preset)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
+                      cancelReason === preset
+                        ? "bg-red-600 text-white"
+                        : "border border-[#171717]/12 text-[#4e473f] hover:border-red-500 dark:border-[#F8F3EA]/12 dark:text-[#d4cbc0]"
+                    }`}
+                  >
+                    {preset}
+                  </button>
+                ))}
+              </div>
+              <textarea
+                id="cancel-order-reason"
+                rows={3}
+                maxLength={300}
+                required
+                value={cancelReason}
+                onChange={(e) => setCancelReason(e.target.value)}
+                placeholder="Enter reason for cancelling this order..."
+                className="w-full rounded-2xl border border-[#171717]/15 bg-[#F8F3EA]/50 p-3 text-sm text-[#171717] focus:border-red-500 focus:outline-none dark:border-[#F8F3EA]/15 dark:bg-[#171717] dark:text-[#F8F3EA]"
+              />
+            </div>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => {
+                  setCancelTarget(null);
+                  setCancelReason("");
+                }}
+                className="rounded-full border border-[#171717]/15 px-4 py-2 text-xs font-semibold text-[#4e473f] hover:bg-[#171717]/5 disabled:opacity-60 dark:border-[#F8F3EA]/15 dark:text-[#d4cbc0]"
+              >
+                Keep Order
+              </button>
+              <button
+                type="submit"
+                disabled={cancelling || cancelReason.trim().length < 2}
+                className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-5 py-2 text-xs font-bold text-white shadow-sm hover:bg-red-700 disabled:opacity-50"
+              >
+                {cancelling ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <XCircle className="h-3.5 w-3.5" />
+                )}
+                <span>{cancelling ? "Cancelling..." : "Confirm Cancel Order"}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* Printable Kitchen Ticket */}
       {printOrder && (
